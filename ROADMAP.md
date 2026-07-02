@@ -18,7 +18,7 @@ Phase 0 - Docker Observation
 
 # Overall Progress
 
-- [ ] Phase 0 - Docker Observation
+- [x] Phase 0 - Docker Observation
 - [ ] Phase 1 - Process Manager
 - [ ] Phase 2 - PID Namespace
 - [ ] Phase 3 - Root Filesystem Isolation
