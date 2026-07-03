@@ -32,11 +32,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	var execErr error
-	if runCfg.Detached {
-		execErr = cmd.Start()
-	} else {
-		execErr = cmd.Run()
+	startErr := cmd.Start()
+	if startErr != nil {
+		fmt.Fprintln(os.Stderr, startErr)
+		os.Exit(1)
 	}
 
 	// 실행 후에 pid 설정 후 config 파일 저장
@@ -46,15 +45,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	if execErr != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", execErr)
+	if !runCfg.Detached {
+		waitErr := cmd.Wait()
+		if waitErr != nil {
+			fmt.Fprintln(os.Stderr, waitErr)
 
-		var exitErr *exec.ExitError
-		if errors.As(execErr, &exitErr) {
-			os.Exit(exitErr.ExitCode())
+			var exitErr *exec.ExitError
+			if errors.As(waitErr, &exitErr) {
+				os.Exit(exitErr.ExitCode())
+			}
+
+			os.Exit(1)
 		}
-
-		os.Exit(1)
 	}
 }
 
