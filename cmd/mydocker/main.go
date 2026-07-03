@@ -11,20 +11,25 @@ import (
 	"time"
 )
 
-const HELP_MSG = "사용법: mydocker run [-d] <명령> [인자...]"
+const helpMsg = "사용법: mydocker run [-d] <명령> [인자...]"
 
 func main() {
 	runCfg, parseErr := parseArgs(os.Args)
 
 	if parseErr != nil {
 		fmt.Fprintln(os.Stderr, "mydocker:", parseErr)
-		fmt.Fprintln(os.Stderr, HELP_MSG)
+		fmt.Fprintln(os.Stderr, helpMsg)
 		os.Exit(1)
 	}
 
 	containerCfg := buildContainerConfig(runCfg)
 
-	cmd := buildCmd(runCfg, containerCfg)
+	cmd, buildCmdErr := buildCmd(runCfg, containerCfg)
+
+	if buildCmdErr != nil {
+		fmt.Fprintln(os.Stderr, buildCmdErr)
+		os.Exit(1)
+	}
 
 	var execErr error
 	if runCfg.Detached {
@@ -32,6 +37,8 @@ func main() {
 	} else {
 		execErr = cmd.Run()
 	}
+
+	// 실행 후에 pid 설정
 
 	if execErr != nil {
 		fmt.Fprintln(os.Stderr, "mydocker:", execErr)
@@ -90,20 +97,23 @@ func parseArgs(argv []string) (*RunConfig, error) {
 	}, nil
 }
 
-func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) *exec.Cmd {
+func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, error) {
 	cmd := exec.Command(runCfg.Command, runCfg.Args...)
 
-	// detached 여부에 따라 바뀔 예정
+	// detached 여부에 따라 stdout, stdin, stderr 다르게 설정
 	if runCfg.Detached {
 		// log 파일 만들어서 stdout, stderr 설정
 		// log 파일 위치 - ~/.mydocker/containers/<id>/log
-		dir := ensureContainerDir(containerCfg)
+		dir, dirErr := ensureContainerDir(containerCfg)
+		if dirErr != nil {
+			return nil, dirErr
+		}
 
 		logPath := filepath.Join(dir, "log")
-		logFile, err := os.Create(logPath)
+		logFile, logFileErr := os.Create(logPath)
 
-		if err != nil {
-			// todo - 에러처리
+		if logFileErr != nil {
+			return nil, logFileErr
 		}
 
 		cmd.Stdout = logFile
@@ -115,18 +125,25 @@ func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) *exec.Cmd {
 		cmd.Stdin = os.Stdin
 	}
 
-	return cmd
+	return cmd, nil
 }
 
-func ensureContainerDir(containerCfg *ContainerConfig) string {
-	home, _ := os.UserHomeDir()
+func ensureContainerDir(containerCfg *ContainerConfig) (string, error) {
+	home, homeErr := os.UserHomeDir()
+	if homeErr != nil {
+		return "", homeErr
+	}
+
 	dir := filepath.Join(home, ".mydocker", "containers", containerCfg.ID)
-	os.MkdirAll(dir, 0755)
+	dirErr := os.MkdirAll(dir, 0755)
+	if dirErr != nil {
+		return "", dirErr
+	}
 
-	return dir
+	return dir, nil
 }
 
-func newId() string {
+func newID() string {
 	b := make([]byte, 6)
 	rand.Read(b)
 	return hex.EncodeToString(b)
@@ -134,14 +151,14 @@ func newId() string {
 
 type ContainerConfig struct {
 	ID      string
-	Command string
+	Command []string
 	Created time.Time
 	Name    string
 }
 
 func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
-	id := newId()
-	command := runCfg.Command
+	id := newID()
+	command := append([]string{runCfg.Command}, runCfg.Args...)
 	created := time.Now()
 	// --name 옵션 추가 시 수정
 	name := id
