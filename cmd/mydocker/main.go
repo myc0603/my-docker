@@ -29,35 +29,35 @@ type ContainerConfig struct {
 }
 
 func main() {
-	runCfg, parseErr := parseArgs(os.Args)
-	if parseErr != nil {
-		fmt.Fprintln(os.Stderr, parseErr)
+	runCfg, err := parseArgs(os.Args)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		fmt.Fprintln(os.Stderr, helpMsg)
 		os.Exit(1)
 	}
 
-	containerCfg := buildContainerConfig(runCfg)
+	containerCfg := newContainerConfig(runCfg)
 
-	cmd, buildCmdErr := buildCmd(runCfg, containerCfg)
-	if buildCmdErr != nil {
-		fmt.Fprintln(os.Stderr, buildCmdErr)
+	cmd, err := buildCmd(runCfg, containerCfg)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
-	startErr := cmd.Start()
-	if startErr != nil {
-		fmt.Fprintln(os.Stderr, startErr)
+	err = cmd.Start()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 
 	containerCfg.Pid = cmd.Process.Pid
 
 	// save config file after cmd.Start()
-	configFileErr := createConfigFile(containerCfg)
-	if configFileErr != nil {
+	err = saveConfigFile(containerCfg)
+	if err != nil {
 		// fail to save config file -> kill process
 		// 관리되지 않는 프로세스는 죽임
-		fmt.Fprintln(os.Stderr, configFileErr)
+		fmt.Fprintln(os.Stderr, err)
 		cmd.Process.Kill()
 		os.Exit(1)
 	}
@@ -67,12 +67,12 @@ func main() {
 		fmt.Println(containerCfg.ID)
 	} else {
 		// not detach - wait(), check exit code
-		waitErr := cmd.Wait()
-		if waitErr != nil {
-			fmt.Fprintln(os.Stderr, waitErr)
+		err = cmd.Wait()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, err)
 
 			var exitErr *exec.ExitError
-			if errors.As(waitErr, &exitErr) {
+			if errors.As(err, &exitErr) {
 				os.Exit(exitErr.ExitCode())
 			}
 
@@ -127,16 +127,15 @@ func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, erro
 	if runCfg.Detached {
 		// log 파일 만들어서 stdout, stderr 설정
 		// log 파일 위치 - ~/.mydocker/containers/<id>/log
-		dir, dirErr := ensureContainerDir(containerCfg)
-		if dirErr != nil {
-			return nil, dirErr
+		dir, err := ensureContainerDir(containerCfg)
+		if err != nil {
+			return nil, err
 		}
 
 		logPath := filepath.Join(dir, "log")
-		logFile, logFileErr := os.Create(logPath)
-
-		if logFileErr != nil {
-			return nil, logFileErr
+		logFile, err := os.Create(logPath)
+		if err != nil {
+			return nil, err
 		}
 
 		cmd.Stdout = logFile
@@ -152,15 +151,14 @@ func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, erro
 }
 
 func ensureContainerDir(containerCfg *ContainerConfig) (string, error) {
-	home, homeErr := os.UserHomeDir()
-	if homeErr != nil {
-		return "", homeErr
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
 	}
 
 	dir := filepath.Join(home, ".mydocker", "containers", containerCfg.ID)
-	dirErr := os.MkdirAll(dir, 0755)
-	if dirErr != nil {
-		return "", dirErr
+	if err = os.MkdirAll(dir, 0755); err != nil {
+		return "", err
 	}
 
 	return dir, nil
@@ -172,7 +170,7 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
+func newContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	id := newID()
 	command := append([]string{runCfg.Command}, runCfg.Args...)
 	created := time.Now()
@@ -187,22 +185,17 @@ func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	}
 }
 
-func createConfigFile(cfg *ContainerConfig) error {
-	dir, dirErr := ensureContainerDir(cfg)
-	if dirErr != nil {
-		return dirErr
+func saveConfigFile(cfg *ContainerConfig) error {
+	dir, err := ensureContainerDir(cfg)
+	if err != nil {
+		return err
 	}
 
-	data, jsonErr := json.MarshalIndent(cfg, "", "  ")
-	if jsonErr != nil {
-		return jsonErr
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return err
 	}
 
 	configPath := filepath.Join(dir, "config.json")
-	writeErr := os.WriteFile(configPath, data, 0644)
-	if writeErr != nil {
-		return writeErr
-	}
-
-	return nil
+	return os.WriteFile(configPath, data, 0644)
 }
