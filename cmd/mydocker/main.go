@@ -16,7 +16,6 @@ const helpMsg = "사용법: mydocker run [-d] <명령> [인자...]"
 
 func main() {
 	runCfg, parseErr := parseArgs(os.Args)
-
 	if parseErr != nil {
 		fmt.Fprintln(os.Stderr, "mydocker:", parseErr)
 		fmt.Fprintln(os.Stderr, helpMsg)
@@ -26,7 +25,6 @@ func main() {
 	containerCfg := buildContainerConfig(runCfg)
 
 	cmd, buildCmdErr := buildCmd(runCfg, containerCfg)
-
 	if buildCmdErr != nil {
 		fmt.Fprintln(os.Stderr, buildCmdErr)
 		os.Exit(1)
@@ -38,14 +36,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 실행 후에 pid 설정 후 config 파일 저장
+	// save config file after cmd.Start()
 	configFileErr := createConfigFile(containerCfg, cmd)
 	if configFileErr != nil {
 		fmt.Fprintln(os.Stderr, configFileErr)
 		os.Exit(1)
 	}
 
-	if !runCfg.Detached {
+	// detach - print container id
+	if runCfg.Detached {
+		fmt.Println(containerCfg.ID)
+	} else {
+		// not detach - wait(), check exit code
 		waitErr := cmd.Wait()
 		if waitErr != nil {
 			fmt.Fprintln(os.Stderr, waitErr)
