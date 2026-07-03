@@ -51,26 +51,26 @@ type RunConfig struct {
 	Args     []string
 }
 
-func parseArgs(argv []string) (RunConfig, error) {
+func parseArgs(argv []string) (*RunConfig, error) {
 	// mydocker 하고 끝
 	if len(argv) < 2 {
-		return RunConfig{}, errors.New("mydocker 명령어의 인자가 필요합니다.")
+		return nil, errors.New("mydocker 명령어의 인자가 필요합니다.")
 	}
 
 	// mydocker foo ...
 	if argv[1] != "run" {
-		return RunConfig{}, fmt.Errorf("지원하지 않는 명령어입니다: %q", argv[1])
+		return nil, fmt.Errorf("지원하지 않는 명령어입니다: %q", argv[1])
 	}
 
 	// mydocker run 하고 끝
 	if len(argv) == 2 {
-		return RunConfig{}, errors.New("실행할 명령어를 입력해주세요.")
+		return nil, errors.New("실행할 명령어를 입력해주세요.")
 	}
 
 	// mydocker run option check
 	detached := argv[2] == "-d"
 	if detached && len(argv) == 3 {
-		return RunConfig{}, errors.New("실행할 명령어를 입력해주세요.")
+		return nil, errors.New("실행할 명령어를 입력해주세요.")
 	}
 
 	var command string
@@ -83,14 +83,14 @@ func parseArgs(argv []string) (RunConfig, error) {
 		args = argv[3:]
 	}
 
-	return RunConfig{
+	return &RunConfig{
 		Detached: detached,
 		Command:  command,
 		Args:     args,
 	}, nil
 }
 
-func buildCmd(runCfg RunConfig, containerCfg ContainerConfig) *exec.Cmd {
+func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) *exec.Cmd {
 	cmd := exec.Command(runCfg.Command, runCfg.Args...)
 
 	// detached 여부에 따라 바뀔 예정
@@ -108,9 +108,7 @@ func buildCmd(runCfg RunConfig, containerCfg ContainerConfig) *exec.Cmd {
 
 		cmd.Stdout = logFile
 		cmd.Stderr = logFile
-
-		// stdin은 몰겟음
-		// cmd.Stdin = os.Stdin
+		// stdin은 /dev/null
 	} else {
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
@@ -120,7 +118,7 @@ func buildCmd(runCfg RunConfig, containerCfg ContainerConfig) *exec.Cmd {
 	return cmd
 }
 
-func ensureContainerDir(containerCfg ContainerConfig) string {
+func ensureContainerDir(containerCfg *ContainerConfig) string {
 	home, _ := os.UserHomeDir()
 	dir := filepath.Join(home, ".mydocker", "containers", containerCfg.ID)
 	os.MkdirAll(dir, 0755)
@@ -141,14 +139,14 @@ type ContainerConfig struct {
 	Name    string
 }
 
-func buildContainerConfig(runCfg RunConfig) ContainerConfig {
+func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	id := newId()
 	command := runCfg.Command
 	created := time.Now()
 	// --name 옵션 추가 시 수정
 	name := id
 
-	return ContainerConfig{
+	return &ContainerConfig{
 		ID:      id,
 		Command: command,
 		Created: created,
