@@ -9,15 +9,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
-const runHelpMsg = "사용법: mydocker run [-d] <명령> [인자...]"
+const runHelpMsg = "사용법: mydocker run [-d] [--name <컨테이너 이름>] <명령> [인자...]"
+
+type RunOpts struct {
+	Detached bool
+	Name     string
+}
 
 type RunConfig struct {
-	Detached bool
-	Command  string
-	Args     []string
+	Opts    RunOpts
+	Command string
+	Args    []string
 }
 
 type ContainerConfig struct {
@@ -63,7 +69,7 @@ func runCommand(args []string) {
 	}
 
 	// detach - print container id
-	if runCfg.Detached {
+	if runCfg.Opts.Detached {
 		fmt.Println(containerCfg.ID)
 	} else {
 		// not detach - wait(), check exit code
@@ -82,31 +88,43 @@ func runCommand(args []string) {
 }
 
 func parseArgs(argv []string) (*RunConfig, error) {
-	// mydocker run 하고 끝
+	// mydocker run 이후에 옵션, 명령이 안 나오는 경우
 	if len(argv) == 0 {
 		return nil, errors.New("실행할 명령어가 필요합니다")
 	}
 
 	// mydocker run option check
-	detached := argv[0] == "-d"
-	if detached && len(argv) == 1 {
+	var opts RunOpts
+	var i int
+	for i = 0; i < len(argv) && strings.HasPrefix(argv[i], "-"); i++ {
+		switch argv[i] {
+		case "-d", "--detach":
+			opts.Detached = true
+		case "--name":
+			if len(argv) <= (i + 1) {
+				return nil, errors.New("--name 옵션의 인자가 없습니다")
+			}
+
+			// todo - name 중복 확인 로직 추가
+			opts.Name = argv[i+1]
+			i++
+		default:
+			return nil, fmt.Errorf("지원하지 않는 옵션: %q", argv[i])
+		}
+	}
+
+	// 옵션 이후 command가 없는 경우
+	if i >= len(argv) {
 		return nil, errors.New("실행할 명령어가 필요합니다")
 	}
 
-	var command string
-	var args []string
-	if detached {
-		command = argv[1]
-		args = argv[2:]
-	} else {
-		command = argv[0]
-		args = argv[1:]
-	}
+	command := argv[i]
+	args := argv[i+1:]
 
 	return &RunConfig{
-		Detached: detached,
-		Command:  command,
-		Args:     args,
+		Opts:    opts,
+		Command: command,
+		Args:    args,
 	}, nil
 }
 
@@ -114,8 +132,11 @@ func newContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	id := newID()
 	command := append([]string{runCfg.Command}, runCfg.Args...)
 	created := time.Now()
-	// --name 옵션 추가 시 수정
+
 	name := id
+	if runCfg.Opts.Name != "" {
+		name = runCfg.Opts.Name
+	}
 
 	return &ContainerConfig{
 		ID:      id,
@@ -129,7 +150,7 @@ func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, erro
 	cmd := exec.Command(runCfg.Command, runCfg.Args...)
 
 	// detached 여부에 따라 stdout, stdin, stderr 다르게 설정
-	if runCfg.Detached {
+	if runCfg.Opts.Detached {
 		// log 파일 만들어서 stdout, stderr 설정
 		// log 파일 위치 - ~/.mydocker/containers/<id>/log
 		dir, err := ensureContainerDir(containerCfg)
