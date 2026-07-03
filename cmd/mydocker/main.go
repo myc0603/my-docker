@@ -1,16 +1,20 @@
 package main
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"time"
 )
 
 const HELP_MSG = "사용법: mydocker run [-d] <명령> [인자...]"
 
 func main() {
-	cfg, parseErr := parseArgs(os.Args)
+	runCfg, parseErr := parseArgs(os.Args)
 
 	if parseErr != nil {
 		fmt.Fprintln(os.Stderr, "mydocker:", parseErr)
@@ -18,14 +22,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	cmd := exec.Command(cfg.Command, cfg.Args...)
-	// detached 여부에 따라 바뀔 예정
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	cmd.Stdin = os.Stdin
+	containerCfg := buildContainerConfig(runCfg)
+
+	cmd := buildCmd(runCfg, containerCfg)
 
 	var execErr error
-	if cfg.Detached {
+	if runCfg.Detached {
 		execErr = cmd.Start()
 	} else {
 		execErr = cmd.Run()
@@ -86,4 +88,70 @@ func parseArgs(argv []string) (RunConfig, error) {
 		Command:  command,
 		Args:     args,
 	}, nil
+}
+
+func buildCmd(runCfg RunConfig, containerCfg ContainerConfig) *exec.Cmd {
+	cmd := exec.Command(runCfg.Command, runCfg.Args...)
+
+	// detached 여부에 따라 바뀔 예정
+	if runCfg.Detached {
+		// log 파일 만들어서 stdout, stderr 설정
+		// log 파일 위치 - ~/.mydocker/containers/<id>/log
+		dir := ensureContainerDir(containerCfg)
+
+		logPath := filepath.Join(dir, "log")
+		logFile, err := os.Create(logPath)
+
+		if err != nil {
+			// todo - 에러처리
+		}
+
+		cmd.Stdout = logFile
+		cmd.Stderr = logFile
+
+		// stdin은 몰겟음
+		// cmd.Stdin = os.Stdin
+	} else {
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		cmd.Stdin = os.Stdin
+	}
+
+	return cmd
+}
+
+func ensureContainerDir(containerCfg ContainerConfig) string {
+	home, _ := os.UserHomeDir()
+	dir := filepath.Join(home, ".mydocker", "containers", containerCfg.ID)
+	os.MkdirAll(dir, 0755)
+
+	return dir
+}
+
+func newId() string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+type ContainerConfig struct {
+	ID      string
+	Command string
+	Created time.Time
+	Name    string
+}
+
+func buildContainerConfig(runCfg RunConfig) ContainerConfig {
+	id := newId()
+	command := runCfg.Command
+	created := time.Now()
+	// --name 옵션 추가 시 수정
+	name := id
+
+	return ContainerConfig{
+		ID:      id,
+		Command: command,
+		Created: created,
+		Name:    name,
+	}
 }
