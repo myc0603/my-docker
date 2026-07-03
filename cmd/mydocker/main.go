@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -38,7 +39,12 @@ func main() {
 		execErr = cmd.Run()
 	}
 
-	// 실행 후에 pid 설정
+	// 실행 후에 pid 설정 후 config 파일 저장
+	configFileErr := createConfigFile(containerCfg, cmd)
+	if configFileErr != nil {
+		fmt.Fprintln(os.Stderr, configFileErr)
+		os.Exit(1)
+	}
 
 	if execErr != nil {
 		fmt.Fprintln(os.Stderr, "mydocker:", execErr)
@@ -150,10 +156,11 @@ func newID() string {
 }
 
 type ContainerConfig struct {
-	ID      string
-	Command []string
-	Created time.Time
-	Name    string
+	ID      string    `json:"id"`
+	Command []string  `json:"command"`
+	Created time.Time `json:"created"`
+	Name    string    `json:"name"`
+	Pid     int       `json:"pid"`
 }
 
 func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
@@ -169,4 +176,25 @@ func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
 		Created: created,
 		Name:    name,
 	}
+}
+
+func createConfigFile(cfg *ContainerConfig, cmd *exec.Cmd) error {
+	cfg.Pid = cmd.Process.Pid
+	dir, dirErr := ensureContainerDir(cfg)
+	if dirErr != nil {
+		return dirErr
+	}
+
+	data, jsonErr := json.MarshalIndent(cfg, "", "  ")
+	if jsonErr != nil {
+		return jsonErr
+	}
+
+	configPath := filepath.Join(dir, "config.json")
+	writeErr := os.WriteFile(configPath, data, 0644)
+	if writeErr != nil {
+		return writeErr
+	}
+
+	return nil
 }
