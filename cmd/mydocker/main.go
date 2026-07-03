@@ -14,10 +14,24 @@ import (
 
 const helpMsg = "사용법: mydocker run [-d] <명령> [인자...]"
 
+type RunConfig struct {
+	Detached bool
+	Command  string
+	Args     []string
+}
+
+type ContainerConfig struct {
+	ID      string    `json:"id"`
+	Command []string  `json:"command"`
+	Created time.Time `json:"created"`
+	Name    string    `json:"name"`
+	Pid     int       `json:"pid"`
+}
+
 func main() {
 	runCfg, parseErr := parseArgs(os.Args)
 	if parseErr != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", parseErr)
+		fmt.Fprintln(os.Stderr, parseErr)
 		fmt.Fprintln(os.Stderr, helpMsg)
 		os.Exit(1)
 	}
@@ -36,10 +50,15 @@ func main() {
 		os.Exit(1)
 	}
 
+	containerCfg.Pid = cmd.Process.Pid
+
 	// save config file after cmd.Start()
-	configFileErr := createConfigFile(containerCfg, cmd)
+	configFileErr := createConfigFile(containerCfg)
 	if configFileErr != nil {
+		// fail to save config file -> kill process
+		// 관리되지 않는 프로세스는 죽임
 		fmt.Fprintln(os.Stderr, configFileErr)
+		cmd.Process.Kill()
 		os.Exit(1)
 	}
 
@@ -60,12 +79,6 @@ func main() {
 			os.Exit(1)
 		}
 	}
-}
-
-type RunConfig struct {
-	Detached bool
-	Command  string
-	Args     []string
 }
 
 func parseArgs(argv []string) (*RunConfig, error) {
@@ -159,14 +172,6 @@ func newID() string {
 	return hex.EncodeToString(b)
 }
 
-type ContainerConfig struct {
-	ID      string    `json:"id"`
-	Command []string  `json:"command"`
-	Created time.Time `json:"created"`
-	Name    string    `json:"name"`
-	Pid     int       `json:"pid"`
-}
-
 func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	id := newID()
 	command := append([]string{runCfg.Command}, runCfg.Args...)
@@ -182,8 +187,7 @@ func buildContainerConfig(runCfg *RunConfig) *ContainerConfig {
 	}
 }
 
-func createConfigFile(cfg *ContainerConfig, cmd *exec.Cmd) error {
-	cfg.Pid = cmd.Process.Pid
+func createConfigFile(cfg *ContainerConfig) error {
 	dir, dirErr := ensureContainerDir(cfg)
 	if dirErr != nil {
 		return dirErr
