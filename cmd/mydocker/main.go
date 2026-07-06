@@ -5,7 +5,7 @@ import (
 	"os"
 )
 
-const availCmdMsg = "가능한 명령어: run, ps, stop, logs"
+const availCmdMsg = "가능한 명령어: run, ps, stop, logs, rm"
 
 func main() {
 	if len(os.Args) < 2 {
@@ -23,6 +23,8 @@ func main() {
 		stopCommand(os.Args[2:])
 	case "logs":
 		logsCommand(os.Args[2:])
+	case "rm":
+		rmCommand(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "mydocker: 지원하지 않는 명령어: %q\n", os.Args[1])
 		fmt.Fprintln(os.Stderr, availCmdMsg)
