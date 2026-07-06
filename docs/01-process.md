@@ -146,4 +146,5 @@ err := cmd.Run() // Start() + Wati()
 - run - name 중복 처리
 - stop - -t 옵션으로 기다리는 시간 설정
 - sentinel error 많아지면 파일 분리
+- run.go의 옵션 파싱하는 함수를 일반화해서 분리
 
