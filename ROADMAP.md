@@ -26,6 +26,7 @@ Phase 0 - Docker Observation
 - [ ] Phase 5 - Network Namespace
 - [ ] Phase 6 - OverlayFS
 - [ ] Phase 7 - OCI Image
+- [ ] Phase 8 - Daemon (후보) — 상주 관리자. 01-process.md의 남은 의문(pid 재사용, name TOCTOU, 포그라운드 로그)이 여기서 풀림
 
 ---
 
