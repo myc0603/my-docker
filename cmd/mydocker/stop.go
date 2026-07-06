@@ -19,8 +19,7 @@ var ErrContainerNotFound = errors.New("컨테이너를 찾을 수 없습니다")
 
 func stopCommand(args []string) {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "mydocker: stop의 인자가 필요합니다")
-		fmt.Fprintln(os.Stderr, stopHelpMsg)
+		printErrMsg("stop의 인자가 필요합니다", stopHelpMsg)
 		os.Exit(1)
 	}
 
@@ -30,7 +29,7 @@ func stopCommand(args []string) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		// $HOME 환경변수가 없을 때
-		fmt.Fprintln(os.Stderr, "HOME 디렉토리가 확인되지 않습니다")
+		printErrMsg("HOME 디렉토리가 확인되지 않습니다", "")
 		os.Exit(1)
 	}
 
@@ -40,12 +39,12 @@ func stopCommand(args []string) {
 		// 디렉토리가 없는 경우
 		// 해당하는 컨테이너가 없다는 에러 출력 및 exit 1
 		if errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintln(os.Stderr, "mydocker:", ErrContainerNotFound)
+			printErrMsg(ErrContainerNotFound, "")
 			os.Exit(1)
 		}
 
 		// 권한이 없거나 경로 중간이 파일인 경우
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
@@ -72,7 +71,7 @@ func stopCommand(args []string) {
 		if arg == id || arg == name {
 			err = stopProcess(cfg.Pid)
 			if err != nil {
-				fmt.Fprintln(os.Stderr, "mydocker:", err)
+				printErrMsg(err, "")
 				os.Exit(1)
 			}
 
@@ -82,7 +81,7 @@ func stopCommand(args []string) {
 		}
 	}
 
-	fmt.Fprintln(os.Stderr, "mydocker:", ErrContainerNotFound)
+	printErrMsg(ErrContainerNotFound, "")
 	os.Exit(1)
 }
 

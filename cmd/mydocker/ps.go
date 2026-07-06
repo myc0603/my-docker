@@ -25,8 +25,7 @@ type ContainerStatus struct {
 func psCommand(args []string) {
 	// -a 옵션 추후 추가
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "mydocker: ps 명령어는 인자나 옵션을 받지 않습니다")
-		fmt.Fprintln(os.Stderr, psHelpMsg)
+		printErrMsg("ps 명령어는 인자나 옵션을 받지 않습니다", psHelpMsg)
 		os.Exit(1)
 	}
 
@@ -34,7 +33,7 @@ func psCommand(args []string) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		// $HOME 환경변수가 없을 때
-		fmt.Fprintln(os.Stderr, "mydocker: HOME 디렉토리가 확인되지 않습니다")
+		printErrMsg("HOME 디렉토리가 확인되지 않습니다", "")
 		os.Exit(1)
 	}
 
@@ -45,7 +44,7 @@ func psCommand(args []string) {
 		// EACCES - 읽기/실행 권한 없음 - exit 1
 		// ENOTDIR - 경로 중간이 파일임 - exit 1
 		if !errors.Is(err, fs.ErrNotExist) {
-			fmt.Fprintln(os.Stderr, "mydocker:", err)
+			printErrMsg(err, "")
 			os.Exit(1)
 		}
 		// ENOENT - 디렉토리가 없음 - 정상 처리

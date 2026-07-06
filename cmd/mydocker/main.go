@@ -27,3 +27,10 @@ func main() {
 		os.Exit(1)
 	}
 }
+
+func printErrMsg(errMsg any, helpMsg string) {
+	fmt.Fprintln(os.Stderr, "mydocker:", errMsg)
+	if helpMsg != "" {
+		fmt.Fprintln(os.Stderr, helpMsg)
+	}
+}

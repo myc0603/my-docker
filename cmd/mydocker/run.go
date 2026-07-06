@@ -38,15 +38,14 @@ type ContainerConfig struct {
 func runCommand(args []string) {
 	runCfg, err := parseArgs(args)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
-		fmt.Fprintln(os.Stderr, runHelpMsg)
+		printErrMsg(err, runHelpMsg)
 		os.Exit(1)
 	}
 
 	// 중복 체크 후 run (TOCTOU) - 체크 시점과 run 시점 사이에 같은 이름의 컨테이너가 생성될 수 있음
 	err = checkNameDup(runCfg.Opts.Name)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
@@ -54,13 +53,13 @@ func runCommand(args []string) {
 
 	cmd, err := buildCmd(runCfg, containerCfg)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
 	err = cmd.Start()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
@@ -71,7 +70,7 @@ func runCommand(args []string) {
 	if err != nil {
 		// fail to save config file -> kill process
 		// 관리되지 않는 프로세스는 죽임
-		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		printErrMsg(err, "")
 		cmd.Process.Kill()
 		os.Exit(1)
 	}
@@ -83,7 +82,7 @@ func runCommand(args []string) {
 		// not detach - wait(), check exit code
 		err = cmd.Wait()
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "mydocker:", err)
+			printErrMsg(err, "")
 
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {
