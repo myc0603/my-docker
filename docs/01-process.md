@@ -80,8 +80,21 @@ err := cmd.Run() // Start() + Wati()
   - config.json을 읽고 Json 파싱할 때 터지는 에러는 continue
   - ps.go에서는 config.json 내용을 읽어서 보여주는게 목적이었기 때문에 config.json을 읽지 못하는 것 자체가 문제이므로 이에 대한 내용을 stderr로 출력할 필요가 있음
   - 하지만 중복되는 이름의 컨테이너가 있는지 확인하는 과정에서는 말그대로 중복 여부만 관심있으므로 관심있는 에러가 아니므로 stderr에 출력하지 않음
+  - stop.go, logs.go에서도 stderr에 출력 없이 continue
+  - id, name을 찾는 과정에서 발생한 에러기 때문에 찾고자 하는 id, name이 아니거나 확인이 안 되면 그냥 스킵
 
 - **중복 체크 후 run (TOCTOU) - 체크 시점과 run 시점 사이에 같은 이름의 컨테이너가 생성될 수 있음**
+
+### logs.go
+
+- 현재는 os.readFile(logPath)로 읽어서 바로 출력
+- 하지만 이 함수는 파일 전체를 메모리에 올림. 오래 돌아간 컨테이너라서 로그의 수가 수 GB이면 메모리 부담이 심해짐
+- 로그처럼 읽어서 그대로 stdout에 흘리는 방식 사용할 수 있음
+  ```go
+  f, err := os.Open(logPath)
+  defer f.Close()
+  io.Copy(os.Stdout, f)
+  ```
 
 ## 배운 점
 
