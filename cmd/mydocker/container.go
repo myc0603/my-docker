@@ -1,10 +1,13 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
 )
+
+var ErrContainerNotFound = errors.New("컨테이너를 찾을 수 없습니다")
 
 func isAlive(pid int) bool {
 	proc, _ := os.FindProcess(pid)

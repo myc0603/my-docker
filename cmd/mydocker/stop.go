@@ -15,8 +15,6 @@ const stopHelpMsg = "사용법: mydocker stop <컨테이너 ID 또는 이름>"
 const defaultWaitSec = 10
 const pollingIntervalMs = 200
 
-var ErrContainerNotFound = errors.New("컨테이너를 찾을 수 없습니다")
-
 func stopCommand(args []string) {
 	if len(args) == 0 {
 		printErrMsg("stop의 인자가 필요합니다", stopHelpMsg)
@@ -53,14 +51,12 @@ func stopCommand(args []string) {
 		// read config file
 		data, err := os.ReadFile(configPath)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "컨테이너 %s의 config를 읽을 수 없어 건너뜁니다\n", id)
 			continue
 		}
 
 		var cfg ContainerConfig
 		err = json.Unmarshal(data, &cfg)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "컨테이너 %s의 config를 읽을 수 없어 건너뜁니다\n", id)
 			continue
 		}
 
