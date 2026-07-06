@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -21,6 +22,7 @@ func rmCommand(args []string) {
 		if args[0] == "-f" || args[0] == "--force" {
 			if len(args) == 1 {
 				printErrMsg("rm의 인자가 필요합니다", rmHelpMsg)
+				os.Exit(1)
 			}
 
 			force = true
@@ -31,16 +33,27 @@ func rmCommand(args []string) {
 		}
 	}
 
-	cfg, err := findContainer(arg)
+	cdir, err := containersDir()
 	if err != nil {
 		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
-	cdir, err := containersDir()
+	cfg, err := findContainer(arg)
 	if err != nil {
-		printErrMsg(err, "")
-		os.Exit(1)
+		if !errors.Is(err, ErrUnreadableConfig) {
+			printErrMsg(err, "")
+			os.Exit(1)
+		}
+
+		dir := filepath.Join(cdir, cfg.ID)
+		rmErr := os.RemoveAll(dir)
+		if rmErr != nil {
+			printErrMsg(rmErr, "")
+			os.Exit(1)
+		}
+
+		return
 	}
 
 	dir := filepath.Join(cdir, cfg.ID)
@@ -57,7 +70,7 @@ func rmCommand(args []string) {
 	// sigkill - stop과 다르게 sigterm 없이 바로 sigkill
 	proc, _ := os.FindProcess(cfg.Pid)
 	err = proc.Kill()
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrProcessDone) {
 		printErrMsg(fmt.Errorf("컨테이너 %s 를 종료시키는데 실패했습니다", arg), "")
 		os.Exit(1)
 	}

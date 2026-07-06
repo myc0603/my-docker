@@ -10,6 +10,7 @@ import (
 )
 
 var ErrContainerNotFound = errors.New("컨테이너를 찾을 수 없습니다")
+var ErrUnreadableConfig = errors.New("컨테이너의 config를 읽을 수 없습니다")
 
 func isAlive(pid int) bool {
 	proc, _ := os.FindProcess(pid)
@@ -30,6 +31,7 @@ func containersDir() (string, error) {
 }
 
 // arg와 같은 id를 갖거나 같은 name을 갖는 컨테이너를 찾는다
+// ErrUnreadableConfig와 함께 반환되는 cfg는 ID 필드만 유효
 func findContainer(arg string) (*ContainerConfig, error) {
 	dir, err := containersDir()
 	if err != nil {
@@ -55,12 +57,20 @@ func findContainer(arg string) (*ContainerConfig, error) {
 		// read config file
 		data, err := os.ReadFile(configPath)
 		if err != nil {
+			if id == arg {
+				return &ContainerConfig{ID: id}, ErrUnreadableConfig
+			}
+
 			continue
 		}
 
 		var cfg ContainerConfig
 		err = json.Unmarshal(data, &cfg)
 		if err != nil {
+			if id == arg {
+				return &ContainerConfig{ID: id}, ErrUnreadableConfig
+			}
+
 			continue
 		}
 
