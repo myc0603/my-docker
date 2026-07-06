@@ -85,6 +85,12 @@ err := cmd.Run() // Start() + Wati()
 
 - **중복 체크 후 run (TOCTOU) - 체크 시점과 run 시점 사이에 같은 이름의 컨테이너가 생성될 수 있음**
 
+### stop.go
+
+- sigterm -> 10초 폴링하면서 확인 -> sigkill
+- 폴링하는 이유
+  - wait()는 부모만 호출 가능 stop 프로세스는 컨테이너와 완전 별개라서 (부모가 아니라서) 살아있는지 확인하는 폴링이 필요
+
 ### logs.go
 
 - 현재는 os.readFile(logPath)로 읽어서 바로 출력
@@ -115,6 +121,8 @@ err := cmd.Run() // Start() + Wati()
   - **=> sentinel 에러 ErrUnreadableConfig 를 정의하고 이 에러가 반환될 때는 cfg의 id 필드만 유효하도록 변경**
 
 - kill 할 때 ErrProcessDone은 정상 처리!!
+
+- -f 옵션은 sigterm 없이 바로 sigkill (강제의 의미)
 
 ## 배운 점
 
@@ -148,7 +156,20 @@ err := cmd.Run() // Start() + Wati()
   - 확인하고 나서 행동하는 코드는 확인과 행동 사이의 틈 때문에 확인이 무의미해지는 패턴
   - 확인 없이 행동하고 결과(에러)를 해석
 
+- SIGTERM vs SIGKILL
+  - SIGTERM은 종료 시그널 보낼 뿐 강제 x. 프로세스는 종료 시그널 핸들러 실행하면서 자원 정리 등 정리 작업
+  - SIGKILL은 그냥 강제로 종료
+
+- 리팩토링 회귀
+  - ensureContainerDir의 ID join 소실
+  - stopProcess의 `|| isAlive` 소실
+  - => 통합테스트 토입
+
 ## 테스트
+
+- 통합테스트 도입
+  - 테스트 작성은 클로드에게 맡김
+  - 작성된 테스트 코드 확인
 
 - 정상 실행 + 출력
   - ./mydocker run echo hello
@@ -175,6 +196,12 @@ err := cmd.Run() // Start() + Wati()
   - ./mydocker run nope
 
 ## 남은 의문
+
+- pid 재사용 오판 (shim/pidfd가 답이라고 함) → Phase 4에서 cgroup 멤버십으로 부분 해결 가능, 완전한 해결은 Phase 8(데몬, 후보)
+- name 중복 체크의 TOCTOU (파일 락 or 데몬 직렬화) → Phase 8(데몬, 후보)에서 해결 예정
+- 포그라운드 컨테이너의 로그 캡처 (데몬이 출력을 가로채야) → Phase 8(데몬, 후보)에서 해결 예정
+- SIGKILL이 자식을 못 죽임 (pid namespace - Phase 2에서 해결 예정) - 이것도 도커의 책임인가? -> 도커의 책임임.
+- 에러를 400/500류로 나눌 것인가? - "에러 소비자가 없어서 보류, exit code 세분화가 필요해지면 재검토"
 
 ## TODO
 
