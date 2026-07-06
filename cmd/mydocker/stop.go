@@ -9,6 +9,7 @@ import (
 )
 
 const stopHelpMsg = "사용법: mydocker stop <컨테이너 ID 또는 이름>"
+
 const defaultWaitSec = 10
 const pollingIntervalMs = 200
 
@@ -64,7 +65,7 @@ func stopProcess(pid int) error {
 	}
 
 	// SIGTERM 보냈는데 오류나거나 일정시간 지나도 안 죽으면?
-	if !sentSigterm {
+	if !sentSigterm || isAlive(pid) {
 		err = proc.Kill()
 		if err != nil {
 			if errors.Is(err, os.ErrProcessDone) {
