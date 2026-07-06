@@ -229,6 +229,26 @@ func TestRun(t *testing.T) {
 			t.Errorf("exit=%d stderr=%q — 중복 거부 기대", res.code, res.stderr)
 		}
 	})
+
+	t.Run("다른 컨테이너의 id와 겹치는 name도 거부한다", func(t *testing.T) {
+		t.Parallel()
+		home := newHome(t)
+
+		// findContainer가 id와 name을 한 공간에서 검색하므로,
+		// name이 남의 id와 겹치면 stop/logs/rm의 대상이 모호해진다.
+		id := runDetached(t, home, "echo", "hi") // 죽은 컨테이너의 id도 점유 대상
+		res := mydocker(t, home, "run", "-d", "--name", id, "sleep", "60")
+		if res.code != 1 || !strings.Contains(res.stderr, "이미 존재하는") || !strings.Contains(res.stderr, "ID") {
+			t.Errorf("exit=%d stderr=%q — id 충돌 거부 기대", res.code, res.stderr)
+		}
+
+		// id 체크는 config 파싱 전에 이루어지므로 깨진 컨테이너의 id도 보호된다
+		mkBrokenContainer(t, home, "zz-broken")
+		res = mydocker(t, home, "run", "-d", "--name", "zz-broken", "sleep", "60")
+		if res.code != 1 {
+			t.Errorf("exit=%d stderr=%q — 깨진 컨테이너의 id와 겹치는 name도 거부 기대", res.code, res.stderr)
+		}
+	})
 }
 
 // ---------------------------------------------------------------- ps
