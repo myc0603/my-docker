@@ -43,6 +43,13 @@ func runCommand(args []string) {
 		os.Exit(1)
 	}
 
+	// 중복 체크 후 run (TOCTOU) - 체크 시점과 run 시점 사이에 같은 이름의 컨테이너가 생성될 수 있음
+	err = checkNameDup(runCfg.Opts.Name)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "mydocker:", err)
+		os.Exit(1)
+	}
+
 	containerCfg := newContainerConfig(runCfg)
 
 	cmd, err := buildCmd(runCfg, containerCfg)
@@ -106,12 +113,6 @@ func parseArgs(argv []string) (*RunConfig, error) {
 				return nil, errors.New("--name 옵션의 인자가 없습니다")
 			}
 
-			// todo - name 중복 확인 로직 추가
-			err := checkNameDup(argv[i+1])
-			if err != nil {
-				return nil, err
-			}
-
 			opts.Name = argv[i+1]
 			i++
 		default:
@@ -137,7 +138,7 @@ func parseArgs(argv []string) (*RunConfig, error) {
 func checkNameDup(name string) error {
 	dir, err := getContainersDir()
 	if err != nil {
-		return nil
+		return err
 	}
 
 	entries, err := os.ReadDir(dir)
