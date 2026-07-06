@@ -155,6 +155,10 @@ func checkNameDup(name string) error {
 
 	for _, e := range entries {
 		id := e.Name()
+		if id == name {
+			return fmt.Errorf("%s는 이미 존재하는 컨테이너의 ID입니다", name)
+		}
+
 		configPath := filepath.Join(dir, id, "config.json")
 
 		data, err := os.ReadFile(configPath)
@@ -169,7 +173,7 @@ func checkNameDup(name string) error {
 		}
 
 		if cfg.Name == name {
-			return fmt.Errorf("컨테이너 이름 %s는 이미 존재하는 %s 컨테이너의 이름입니다", name, cfg.ID)
+			return fmt.Errorf("%s는 이미 존재하는 %s 컨테이너의 이름입니다", name, cfg.ID)
 		}
 	}
 
