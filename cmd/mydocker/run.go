@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -106,6 +107,11 @@ func parseArgs(argv []string) (*RunConfig, error) {
 			}
 
 			// todo - name 중복 확인 로직 추가
+			err := checkNameDup(argv[i+1])
+			if err != nil {
+				return nil, err
+			}
+
 			opts.Name = argv[i+1]
 			i++
 		default:
@@ -126,6 +132,48 @@ func parseArgs(argv []string) (*RunConfig, error) {
 		Command: command,
 		Args:    args,
 	}, nil
+}
+
+func checkNameDup(name string) error {
+	dir, err := getContainersDir()
+	if err != nil {
+		return nil
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		// 아직 containers 디렉토리가 없을 때 - 정상 처리
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+
+		// 읽기, 실행 권한이 없거나 경로 중간이 파일인 경우
+		// "이름 중복" 확인 자체가 안 됨
+		// 컨테이너를 안전하게 생성할 수 있는 상태가 아니므로 에러를 던지는 게 맞음
+		return err
+	}
+
+	for _, e := range entries {
+		id := e.Name()
+		configPath := filepath.Join(dir, id, "config.json")
+
+		data, err := os.ReadFile(configPath)
+		if err != nil {
+			continue
+		}
+
+		var cfg ContainerConfig
+		err = json.Unmarshal(data, &cfg)
+		if err != nil {
+			continue
+		}
+
+		if cfg.Name == name {
+			return fmt.Errorf("컨테이너 이름 %s는 이미 존재하는 %s 컨테이너의 이름입니다", name, cfg.ID)
+		}
+	}
+
+	return nil
 }
 
 func newContainerConfig(runCfg *RunConfig) *ContainerConfig {

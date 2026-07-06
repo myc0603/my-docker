@@ -74,6 +74,13 @@ err := cmd.Run() // Start() + Wati()
 
 -> 한 번에 파싱하면서 인자 검증까지하고 파싱 결과를 구조체로
 
+### --name 중복 처리 구현
+
+- run.go - checkNameDup(name)
+  - config.json을 읽고 Json 파싱할 때 터지는 에러는 continue
+  - ps.go에서는 config.json 내용을 읽어서 보여주는게 목적이었기 때문에 config.json을 읽지 못하는 것 자체가 문제이므로 이에 대한 내용을 stderr로 출력할 필요가 있음
+  - 하지만 중복되는 이름의 컨테이너가 있는지 확인하는 과정에서는 말그대로 중복 여부만 관심있으므로 관심있는 에러가 아니므로 stderr에 출력하지 않음
+
 ## 배운 점
 
 - 파일 디스크립터 (fd)
