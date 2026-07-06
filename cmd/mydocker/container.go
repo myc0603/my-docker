@@ -13,7 +13,8 @@ func isAlive(pid int) bool {
 	return err == nil
 }
 
-func getContainersDir() (string, error) {
+// error: os.UserHomeDir()에서 발생
+func containersDir() (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err

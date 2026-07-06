@@ -26,14 +26,11 @@ func stopCommand(args []string) {
 	// id or name
 	arg := args[0]
 
-	home, err := os.UserHomeDir()
+	dir, err := containersDir()
 	if err != nil {
-		// $HOME 환경변수가 없을 때
 		printErrMsg("HOME 디렉토리가 확인되지 않습니다", "")
 		os.Exit(1)
 	}
-
-	dir := filepath.Join(home, ".mydocker", "containers")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		// 디렉토리가 없는 경우

@@ -30,14 +30,12 @@ func psCommand(args []string) {
 	}
 
 	// 모든 컨테이너의 config.json을 읽고 pid를 확인해서 현재 상태 확인 후 출력
-	home, err := os.UserHomeDir()
+	dir, err := containersDir()
 	if err != nil {
-		// $HOME 환경변수가 없을 때
 		printErrMsg("HOME 디렉토리가 확인되지 않습니다", "")
 		os.Exit(1)
 	}
 
-	dir := filepath.Join(home, ".mydocker", "containers")
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		// 커널의 open + getdents syscall이 실패하는 경우

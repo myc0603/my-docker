@@ -135,7 +135,7 @@ func parseArgs(argv []string) (*RunConfig, error) {
 }
 
 func checkNameDup(name string) error {
-	dir, err := getContainersDir()
+	dir, err := containersDir()
 	if err != nil {
 		return err
 	}
@@ -245,12 +245,11 @@ func saveConfigFile(cfg *ContainerConfig) error {
 }
 
 func ensureContainerDir(containerCfg *ContainerConfig) (string, error) {
-	home, err := os.UserHomeDir()
+	dir, err := containersDir()
 	if err != nil {
 		return "", err
 	}
 
-	dir := filepath.Join(home, ".mydocker", "containers", containerCfg.ID)
 	if err = os.MkdirAll(dir, 0755); err != nil {
 		return "", fmt.Errorf("컨테이너 디렉토리 생성: %w", err)
 	}
