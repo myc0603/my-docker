@@ -244,12 +244,13 @@ func saveConfigFile(cfg *ContainerConfig) error {
 	return nil
 }
 
-func ensureContainerDir(containerCfg *ContainerConfig) (string, error) {
-	dir, err := containersDir()
+func ensureContainerDir(cfg *ContainerConfig) (string, error) {
+	cdir, err := containersDir()
 	if err != nil {
 		return "", err
 	}
 
+	dir := filepath.Join(cdir, cfg.ID)
 	if err = os.MkdirAll(dir, 0755); err != nil {
 		return "", fmt.Errorf("컨테이너 디렉토리 생성: %w", err)
 	}
