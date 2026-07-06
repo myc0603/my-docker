@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const runHelpMsg = "사용법: mydocker run [-d] [--name <컨테이너 이름>] <명령> [인자...]"
+const runHelpMsg = "사용법: mydocker run [-d 또는 --detach] [--name <컨테이너 이름>] <명령> [인자...]"
 
 type RunOpts struct {
 	Detached bool
