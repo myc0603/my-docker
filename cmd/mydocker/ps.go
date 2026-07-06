@@ -25,7 +25,7 @@ type ContainerStatus struct {
 func psCommand(args []string) {
 	// -a 옵션 추후 추가
 	if len(args) > 0 {
-		fmt.Fprintln(os.Stderr, "ps 명령어는 인자나 옵션을 받지 않습니다")
+		fmt.Fprintln(os.Stderr, "mydocker: ps 명령어는 인자나 옵션을 받지 않습니다")
 		fmt.Fprintln(os.Stderr, psHelpMsg)
 		os.Exit(1)
 	}
@@ -34,7 +34,7 @@ func psCommand(args []string) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		// $HOME 환경변수가 없을 때
-		fmt.Fprintln(os.Stderr, "HOME 디렉토리가 확인되지 않습니다")
+		fmt.Fprintln(os.Stderr, "mydocker: HOME 디렉토리가 확인되지 않습니다")
 		os.Exit(1)
 	}
 
