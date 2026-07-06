@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -74,9 +73,7 @@ func psCommand(args []string) {
 
 		// process 현재 상태 확인
 		// cf. 기존 프로세스가 죽은 이후에 같은 pid를 배정받은 다른 프로세스가 생기면 잘못 판단하게 됨
-		proc, _ := os.FindProcess(cfg.Pid)
-		err = proc.Signal(syscall.Signal(0))
-		up := err == nil
+		up := isAlive(cfg.Pid)
 
 		// 출력할 container status 구조체 생성
 		var cs ContainerStatus
