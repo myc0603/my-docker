@@ -15,6 +15,26 @@ go build -o mydocker ./cmd/mydocker
 
 `go run`은 실패 시 종료코드를 1로 덮어씀 -> 종료코드 확인은 빌드한 바이너리로 직접 실행해서
 
+### SIGKILL이 자식까지 죽이지는 않는다
+
+```bash
+# 1. 부모(sh) 밑에 자식(sleep)이 있는 트리 만들기
+sh -c 'sleep 300; echo done' &
+SH_PID=$!                        # $! = 방금 백그라운드로 보낸 프로세스의 pid
+
+# 2. 트리 관찰 — sleep의 PPID가 sh인 것 확인
+CHILD=$(pgrep -P $SH_PID)        # -P: 부모가 SH_PID인 프로세스 검색
+ps -o pid,ppid,command -p $SH_PID,$CHILD
+
+# 3. 부모만 SIGKILL
+kill -9 $SH_PID
+
+# 4. 자식 생사 확인 — 살아있고 PPID가 1로 바뀌어 있음 (orphan → launchd 입양)
+ps -o pid,ppid,command -p $CHILD
+
+kill $CHILD                      # 정리
+```
+
 ## 구현
 
 ### exec.Cmd 생성 및 실행
@@ -82,6 +102,10 @@ err := cmd.Run() // Start() + Wati()
 
 - 표(데이터)는 stdout, 경고는 stderr (파이프를 사용할 때 경고에 오염되지 않음)
 
+- TOCTOU (time-of-check to time-of-use)
+  - 확인하고 나서 행동하는 코드는 확인과 행동 사이의 틈 때문에 확인이 무의미해지는 패턴
+  - 확인 없이 행동하고 결과(에러)를 해석
+
 ## 테스트
 
 - 정상 실행 + 출력
@@ -108,8 +132,6 @@ err := cmd.Run() // Start() + Wati()
 - 에러: 없는 명령
   - ./mydocker run nope
 
-
-
 ## 남은 의문
 
 ## TODO
@@ -117,3 +139,4 @@ err := cmd.Run() // Start() + Wati()
 - run - name 중복 처리
 - stop - -t 옵션으로 기다리는 시간 설정
 - sentinel error 많아지면 파일 분리
+
