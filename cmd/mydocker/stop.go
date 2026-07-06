@@ -1,12 +1,9 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"syscall"
 	"time"
 )
@@ -24,58 +21,20 @@ func stopCommand(args []string) {
 	// id or name
 	arg := args[0]
 
-	dir, err := containersDir()
+	cfg, err := findContainer(arg)
 	if err != nil {
-		printErrMsg("HOME 디렉토리가 확인되지 않습니다", "")
-		os.Exit(1)
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		// 디렉토리가 없는 경우
-		// 해당하는 컨테이너가 없다는 에러 출력 및 exit 1
-		if errors.Is(err, fs.ErrNotExist) {
-			printErrMsg(ErrContainerNotFound, "")
-			os.Exit(1)
-		}
-
-		// 권한이 없거나 경로 중간이 파일인 경우
 		printErrMsg(err, "")
 		os.Exit(1)
 	}
 
-	for _, e := range entries {
-		id := e.Name()
-
-		configPath := filepath.Join(dir, id, "config.json")
-
-		// read config file
-		data, err := os.ReadFile(configPath)
-		if err != nil {
-			continue
-		}
-
-		var cfg ContainerConfig
-		err = json.Unmarshal(data, &cfg)
-		if err != nil {
-			continue
-		}
-
-		name := cfg.Name
-		if arg == id || arg == name {
-			err = stopProcess(cfg.Pid)
-			if err != nil {
-				printErrMsg(err, "")
-				os.Exit(1)
-			}
-
-			// 성공하면 id 또는 name 출력
-			fmt.Println(arg)
-			return
-		}
+	err = stopProcess(cfg.Pid)
+	if err != nil {
+		printErrMsg(err, "")
+		os.Exit(1)
 	}
 
-	printErrMsg(ErrContainerNotFound, "")
-	os.Exit(1)
+	// 성공하면 id 또는 name 출력
+	fmt.Println(arg)
 }
 
 func stopProcess(pid int) error {

@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -25,4 +27,48 @@ func containersDir() (string, error) {
 
 	dir := filepath.Join(home, ".mydocker", "containers")
 	return dir, nil
+}
+
+// arg와 같은 id를 갖거나 같은 name을 갖는 컨테이너를 찾는다
+func findContainer(arg string) (*ContainerConfig, error) {
+	dir, err := containersDir()
+	if err != nil {
+		return nil, err
+	}
+
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		// 디렉토리가 없는 경우
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, ErrContainerNotFound
+		}
+
+		// 권한이 없거나 경로 중간이 파일인 경우
+		return nil, err
+	}
+
+	for _, e := range entries {
+		id := e.Name()
+
+		configPath := filepath.Join(dir, id, "config.json")
+
+		// read config file
+		data, err := os.ReadFile(configPath)
+		if err != nil {
+			continue
+		}
+
+		var cfg ContainerConfig
+		err = json.Unmarshal(data, &cfg)
+		if err != nil {
+			continue
+		}
+
+		name := cfg.Name
+		if arg == id || arg == name {
+			return &cfg, nil
+		}
+	}
+
+	return nil, ErrContainerNotFound
 }
