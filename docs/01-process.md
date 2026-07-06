@@ -28,6 +28,26 @@ cmd.Stdin = os.Stdin
 err := cmd.Run() // Start() + Wati()
 ```
 
+### ps.go
+
+- 에러 처리
+  - os.UserHomeDir()
+    - HOME 환경변수가 없을 때 에러
+    - exit 1
+  - os.ReadDir(dir)
+    - containers 디렉토리가 없거나 - 정상 처리
+      - mkdir -p 로 디렉토리를 생성해도 되지만 읽기 명령인 ps 명령에서 파일시스템 변경 로직이 들어가는 것은 적절치 않다
+    - 권한이 없거나 - exit 1
+    - 경로 중간이 디렉토리가 아닌 파일일 때 - exit 1
+  - os.readFile(configPath)
+    - config.json이 없거나 못 읽을 때
+    - continue
+    - 에러 표시는 필요
+  - json.Unmarshal(data, &cfg)
+    - data가 json으로 파싱되지 않을 때
+    - continue
+    - 에러 표시 필요
+
 ### 함수 분리
 
 `checkArgs(args)`, `parseOpts(args)`, `getCmd(args)` 로 분리했지만 각 함수의 args 파라미터의 정체가 불분명한 문제 + parseOpts(), getCmd() 사이의 순서가 지켜져야 한다는 숨겨진 규칙이 존재하는 문제가 있었음'
@@ -52,6 +72,15 @@ err := cmd.Run() // Start() + Wati()
 
 - 부모 프로세스가 자식 프로세스보다 먼저 종료되면? - orphan 프로세스가 됨
   - 자식 프로세스의 부모를 다른 프로세스로 정함. 보통 PID 1 프로세스
+
+- kill(pid_t pid, int sig) 에서 sig=0 이면 시그널 전달 없이 존재 + 권한만 검사
+  - Go에서는 os.FindProcess + proc.Signal(syscall.Signal(0)) (뒤에가 실제 검사)
+  - 죽은 뒤 같은 Pid를 재사용한 프로세스가 있는 경우 기존의 죽은 프로세스를 up으로 잘못 판단하게 됨
+    - 진짜 docker는 shim이 프로세스를 직접 지켜봐서 이 문제가 없음
+
+- pid 0 의 특수 의미 - kill(0, sig) 는 pid 0인 프로세스가 아니라 호출자의 프로세스 그룹 전체 대상
+
+- 표(데이터)는 stdout, 경고는 stderr (파이프를 사용할 때 경고에 오염되지 않음)
 
 ## 테스트
 
