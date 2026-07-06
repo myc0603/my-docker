@@ -96,6 +96,26 @@ err := cmd.Run() // Start() + Wati()
   io.Copy(os.Stdout, f)
   ```
 
+### rm.go
+
+- !force 일 때 프로세스가 실행 중이면 에러 출력하고 exit 1로 종료하지만
+- 확인할 때는 죽어있던 프로세스가 그 다음에 다시 살아난 상태일 수 있음
+- 이 경우 다른 주체에 의해 생긴 프로세스이므로 다른 컨테이너 또는 아예 mydocker와 관계없는 프로세스
+- 종료시키면 안되지만 이 부분까지 커버하기는 어려워보임
+
+- findContainer() 사용 불가
+  - 이 함수는 *ContainerConfig 를 리턴하기 위해서 무조건 config 파일을 읽어야 하고 읽지 못하면 skip 함
+  - ~~rm에서 원하는 것은 config 파일을 읽지 못하더라도 id(디렉토리 이름)가 arg와 같다면 그 id가 있으면 됨~~
+  - => rm에서도 cfg가 있긴 해야됨 그래야 Pid를 가지고 프로세스 종료시킬 수 있음
+  - => ~~클로드가 말한것처럼 findContainer() 사용 후 확인하는 방식 사용~~
+  - 하지만 findContainer()는 id만 찾고 return 할 수 있는 구조가 아님
+  - 기존에 이 함수를 사용하는 곳
+    - stop은 pid가 필요하기 때문에 cfg가 꼭 필요
+    - logs는 id만 있으면 그 하위에 logs 파일을 읽으면 되지만 config 파일이 잘못되었다는 것은 관리되지 않는 컨테이너란 뜻이기 때문에 skip
+  - **=> sentinel 에러 ErrUnreadableConfig 를 정의하고 이 에러가 반환될 때는 cfg의 id 필드만 유효하도록 변경**
+
+- kill 할 때 ErrProcessDone은 정상 처리!!
+
 ## 배운 점
 
 - 파일 디스크립터 (fd)
