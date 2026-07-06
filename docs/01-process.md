@@ -112,3 +112,8 @@ err := cmd.Run() // Start() + Wati()
 
 ## 남은 의문
 
+## TODO
+
+- run - name 중복 처리
+- stop - -t 옵션으로 기다리는 시간 설정
+- sentinel error 많아지면 파일 분리
