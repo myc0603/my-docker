@@ -13,8 +13,8 @@ package main
 //   go test -short ./...           # 느린 테스트 생략
 //   go test -run TestRm ./...      # 특정 테스트만
 //
-// 일부 테스트는 아직 구현 전인 합의된 설계를 명세로 담고 있어 red 상태다.
-// 해당 테스트에는 [red] 주석이 붙어 있고, 구현이 끝나면 green이 된다.
+// 합의됐지만 구현 전인 설계는 실패하는 테스트로 먼저 넣는다 (red→green).
+// 그런 테스트에는 [red] 주석을 붙이고, 구현이 끝나면 주석을 뗀다. 지금은 전부 green.
 
 import (
 	"bytes"
@@ -322,7 +322,7 @@ func TestStop(t *testing.T) {
 	t.Run("SIGTERM에 순응하는 프로세스는 빠르게 멈춘다", func(t *testing.T) {
 		t.Parallel()
 		home := newHome(t)
-		id := runDetached(t, home, "--name", "polite", "sleep", "60")
+		id := runDetached(t, home, "--name", "polite", "sleep", "60") // 60s?
 		pid := pidOf(t, home, id)
 
 		start := time.Now()
@@ -330,7 +330,7 @@ func TestStop(t *testing.T) {
 		if res.code != 0 || strings.TrimSpace(res.stdout) != "polite" {
 			t.Errorf("exit=%d stdout=%q — exit 0 + 받은 인자 echo 기대", res.code, res.stdout)
 		}
-		if elapsed := time.Since(start); elapsed > 3*time.Second {
+		if elapsed := time.Since(start); elapsed > 3*time.Second { // ?
 			t.Errorf("순응 프로세스 stop에 %v 소요 — 유예를 다 기다린 것 같음", elapsed)
 		}
 		if !processGone(pid) {
@@ -359,9 +359,11 @@ func TestStop(t *testing.T) {
 		if elapsed < 9*time.Second {
 			t.Errorf("유예 없이 %v 만에 반환 — SIGTERM 무시 프로세스인데?", elapsed)
 		}
-		if !processGone(pid) {
-			t.Error("SIGKILL 승격이 안 됨: 컨테이너 프로세스가 살아있음 (회귀!)")
-		}
+		// SIGKILL 직후에는 reaper가 거둬가기 전까지 좀비로 남아
+		// kill(pid, 0)이 성공할 수 있으므로 폴링으로 확인한다 (Linux에서 실증)
+		waitFor(t, 2*time.Second, "SIGKILL 승격 후 프로세스 소멸", func() bool {
+			return processGone(pid)
+		})
 	})
 
 	t.Run("이미 죽은 컨테이너 stop은 성공이다", func(t *testing.T) {
@@ -386,8 +388,8 @@ func TestStop(t *testing.T) {
 		}
 	})
 
-	// [red] 합의된 설계: findContainer가 깨진 config를 ErrBrokenConfig로 보고하면
-	// stop은 "찾을 수 없습니다" 대신 config 문제를 정확히 알려줘야 한다.
+	// findContainer가 깨진 config를 ErrUnreadableConfig로 보고하므로
+	// stop은 "찾을 수 없습니다" 대신 config 문제를 정확히 알려준다.
 	t.Run("깨진 config는 못 찾음이 아니라 config 문제로 알려준다", func(t *testing.T) {
 		t.Parallel()
 		home := newHome(t)
@@ -481,15 +483,18 @@ func TestRm(t *testing.T) {
 		if res.code != 0 {
 			t.Fatalf("rm -f 실패 (exit %d): %s", res.code, res.stderr)
 		}
-		if !processGone(pid) {
-			t.Error("rm -f 후에도 프로세스가 살아있음")
-		}
+		//?
+		// rm -f는 SIGKILL을 보내고 바로 리턴한다. 프로세스는 reaper가
+		// 거둬가기 전까지 좀비로 남으므로 폴링으로 확인한다 (Linux에서 실증)
+		waitFor(t, 2*time.Second, "rm -f 후 프로세스 소멸", func() bool {
+			return processGone(pid)
+		})
 		if _, err := os.Stat(filepath.Join(home, ".mydocker", "containers", id)); err == nil {
 			t.Error("rm -f 후에도 디렉토리가 남아있음")
 		}
 	})
 
-	// [red] 버그 수정 대상: 현재는 index out of range panic (exit 2)
+	// 회귀 방지: 한때 -f 단독 인자에서 index out of range panic(exit 2)이 났다
 	t.Run("-f 뒤에 인자가 없으면 panic 없이 거부한다", func(t *testing.T) {
 		t.Parallel()
 		home := newHome(t)
@@ -499,7 +504,7 @@ func TestRm(t *testing.T) {
 		}
 	})
 
-	// [red] 합의된 설계: rm은 깨진 config 컨테이너도 지울 수 있어야 한다
+	// rm은 깨진 config 컨테이너도 지울 수 있어야 한다
 	// (안 그러면 깨진 컨테이너는 영원히 못 지우는 자기모순)
 	t.Run("깨진 config 컨테이너도 id로 삭제할 수 있다", func(t *testing.T) {
 		t.Parallel()
