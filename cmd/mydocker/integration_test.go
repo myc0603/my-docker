@@ -13,8 +13,11 @@ package main
 //   go test -short ./...           # 느린 테스트 생략
 //   go test -run TestRm ./...      # 특정 테스트만
 //
+// Phase 2부터 namespace 테스트는 Linux + root가 필요하다 (아니면 skip):
+//   colima ssh -- sudo go test -C /Users/chnn/IdeaProjects/my-docker ./...
+//
 // 합의됐지만 구현 전인 설계는 실패하는 테스트로 먼저 넣는다 (red→green).
-// 그런 테스트에는 [red] 주석을 붙이고, 구현이 끝나면 주석을 뗀다. 지금은 전부 green.
+// 그런 테스트에는 [red] 주석을 붙이고, 구현이 끝나면 주석을 뗀다.
 
 import (
 	"bytes"
@@ -25,6 +28,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -525,6 +529,36 @@ func TestRm(t *testing.T) {
 		res := mydocker(t, home, "rm", "ghost")
 		if res.code != 1 {
 			t.Errorf("exit = %d, want 1", res.code)
+		}
+	})
+}
+
+// ---------------------------------------------------------------- Phase 2: PID namespace
+
+// needNamespace: namespace 생성은 Linux 커널 기능이고 CAP_SYS_ADMIN(root)이 필요하다.
+// 조건이 안 되면 skip — mac이나 일반 유저 실행에서는 이 섹션이 조용히 빠진다.
+func needNamespace(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("PID namespace는 Linux 전용 (VM에서 실행)")
+	}
+	if os.Geteuid() != 0 {
+		t.Skip("namespace 생성에는 root 필요 (sudo go test)")
+	}
+}
+
+func TestPidNamespace(t *testing.T) {
+	t.Parallel()
+
+	// [red] 합의된 설계 (ROADMAP Phase 2 deliverable): 컨테이너 프로세스는
+	// 새 PID namespace의 첫 주민으로 태어나 자신을 PID 1로 본다.
+	t.Run("컨테이너 안에서 자신의 pid는 1이다", func(t *testing.T) {
+		t.Parallel()
+		needNamespace(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "sh", "-c", "echo $$")
+		if res.code != 0 || strings.TrimSpace(res.stdout) != "1" {
+			t.Errorf("exit=%d stdout=%q — exit 0 + pid 1 기대", res.code, res.stdout)
 		}
 	})
 }
