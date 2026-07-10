@@ -31,6 +31,32 @@ unshare(CLONE_NEWPID): 호출한 프로세스 자신은 새 namespace로 이동�
 
 ## 구현
 
+### SysProcAttr
+
+**OS 전용 저수준 옵션 통로**
+
+cmd.Start()가 내부에서 clone/exec을 호출할 때 이 구조체의 내용이 커널 호출에 그대로 전달.
+
+내부에 namespace 플래그(Cloneflags), 프로세스 그룹(SetPgid), 실행 uid/gid(Credential), chroot 같은 것들이 있음
+
+os마다 필드 구성이 다름
+
+```go
+cmd.SysProcAttr = &syscall.SysProcAttr{
+    Cloneflags: syscall.CLONE_NEWPID,
+}
+
+```
+
+clone() 시스템콜을 CLONE_NEWPID 옵션을 켜서 호출함으로써 프로세스 생성 -> 새로운 pid namespace 생성
+
+> 기존 TestStop에서 테스트 실패 발생
+>
+> PID namespace의 init(PID 1) 에게는 핸들러르 설치하지 않은 시그널은 배달하지 않음
+> 부모 ns에서 오는 SIGKILL/SIGSTOP만 강제 배달
+>
+> 기존 테스트에서 stop 후에도 프로세스가 살아있지 않음 -> SIGKILL은 정상적으로 배달됨
+
 ## 배운 점
 
 ## 남은 의문
