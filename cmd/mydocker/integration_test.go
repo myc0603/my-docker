@@ -55,6 +55,10 @@ func TestMain(m *testing.M) {
 		os.Exit(1)
 	}
 
+	if runtime.GOOS == "linux" && os.Geteuid() != 0 {
+		fmt.Fprintln(os.Stderr, "경고: Linux에서 namespace 생성에는 root가 필요합니다 — sudo 없이는 run 계열 테스트가 전부 실패합니다 (sudo go test ./...)")
+	}
+
 	os.Exit(m.Run())
 }
 
@@ -323,10 +327,16 @@ func TestPs(t *testing.T) {
 func TestStop(t *testing.T) {
 	t.Parallel()
 
+	// PID namespace 도입 후 주의: 컨테이너 프로세스는 자기 ns의 PID 1이라,
+	// 핸들러를 설치하지 않은 시그널은 커널이 배달하지 않는다 (SIGKILL/SIGSTOP 제외).
+	// 그래서 "순응"은 sleep처럼 기본 동작에 기대서는 안 되고 TERM 핸들러가 필요하다.
+	// (sleep 60은 stop이 실패해도 테스트가 60초 안에 자연 정리되게 하는 안전망이고,
+	//  `& wait`인 이유: 셸은 포그라운드 명령 중에는 trap 실행을 미루지만
+	//  wait 빌트인 중에는 즉시 실행한다)
 	t.Run("SIGTERM에 순응하는 프로세스는 빠르게 멈춘다", func(t *testing.T) {
 		t.Parallel()
 		home := newHome(t)
-		id := runDetached(t, home, "--name", "polite", "sleep", "60") // 60s?
+		id := runDetached(t, home, "--name", "polite", "sh", "-c", `trap "exit 0" TERM; sleep 60 & wait`)
 		pid := pidOf(t, home, id)
 
 		start := time.Now()
@@ -334,7 +344,7 @@ func TestStop(t *testing.T) {
 		if res.code != 0 || strings.TrimSpace(res.stdout) != "polite" {
 			t.Errorf("exit=%d stdout=%q — exit 0 + 받은 인자 echo 기대", res.code, res.stdout)
 		}
-		if elapsed := time.Since(start); elapsed > 3*time.Second { // ?
+		if elapsed := time.Since(start); elapsed > 3*time.Second {
 			t.Errorf("순응 프로세스 stop에 %v 소요 — 유예를 다 기다린 것 같음", elapsed)
 		}
 		if !processGone(pid) {
@@ -348,9 +358,11 @@ func TestStop(t *testing.T) {
 		}
 		t.Parallel()
 		home := newHome(t)
-		// 주의: sh만 컨테이너 프로세스다. 자식 sleep은 orphan으로 살아남는 것이
-		// 현재 설계의 알려진 한계이며(시그널은 자식을 따라가지 않음), 60초 뒤 자연 소멸한다.
-		id := runDetached(t, home, "sh", "-c", `trap "" TERM; sleep 60`)
+		// sh만 컨테이너 프로세스고 sleep은 그 자식이다. Phase 1에서는 SIGKILL이
+		// sh만 죽여 sleep이 orphan으로 살아남는 한계가 있었지만, PID namespace에서는
+		// PID 1(sh)이 죽으면 커널이 ns의 모든 프로세스를 죽이므로 sleep도 함께 죽는다.
+		// (mac은 ns가 없어 여전히 orphan 생존 — 자식 사망 확인은 linux+root에서만)
+		id := runDetached(t, home, "sh", "-c", `trap "" TERM; sleep 613`)
 		pid := pidOf(t, home, id)
 
 		start := time.Now()
@@ -368,6 +380,13 @@ func TestStop(t *testing.T) {
 		waitFor(t, 2*time.Second, "SIGKILL 승격 후 프로세스 소멸", func() bool {
 			return processGone(pid)
 		})
+
+		// Phase 2의 보상: PID 1이 죽으면 ns 전체가 죽는다 — orphan 한계 해소 확인
+		if runtime.GOOS == "linux" && os.Geteuid() == 0 {
+			waitFor(t, 2*time.Second, "자식 sleep도 함께 사망 (PID ns 효과)", func() bool {
+				return exec.Command("pgrep", "-f", "sleep 613").Run() != nil
+			})
+		}
 	})
 
 	t.Run("이미 죽은 컨테이너 stop은 성공이다", func(t *testing.T) {
@@ -550,7 +569,7 @@ func needNamespace(t *testing.T) {
 func TestPidNamespace(t *testing.T) {
 	t.Parallel()
 
-	// [red] 합의된 설계 (ROADMAP Phase 2 deliverable): 컨테이너 프로세스는
+	// ROADMAP Phase 2 deliverable: 컨테이너 프로세스는
 	// 새 PID namespace의 첫 주민으로 태어나 자신을 PID 1로 본다.
 	t.Run("컨테이너 안에서 자신의 pid는 1이다", func(t *testing.T) {
 		t.Parallel()
