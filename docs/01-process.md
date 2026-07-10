@@ -102,6 +102,12 @@ err := cmd.Run() // Start() + Wati()
   io.Copy(os.Stdout, f)
   ```
 
+- stdout, stderr를 모두 log 파일로 설정 -> 쓰는 순서대로 파일에 쌓임
+  - 이 사실이 자명하지는 않음. 구현 형태에 따라 달라질 수 있음
+  - 파일은 두 번 따로 열어서 하나씩 줄수도 있고, 파이프 2개 + 고루틴으로 복사할 수도 있음 (파이프 두개가 하나의 파일 디스크립터를 가리킨다는 의미인 듯)
+
+- 포그라운드로 실행할 때 프로세스의 로그 내용을 로그 파일로 남기려면, 즉 터미널에도 보여지고 로그파일로도 프로세스 로그 내용이 출력되도록 하기 위해서는 프로세스의 stdout이 mydocker의 pipe와 연결되고 pipe에 들어온 내용을 읽어서 터미널 출력(tty 장치 파일에 쓰기)도 하고 로그파일에 쓰기도 해야됨
+
 ### rm.go
 
 - !force 일 때 프로세스가 실행 중이면 에러 출력하고 exit 1로 종료하지만
@@ -123,6 +129,28 @@ err := cmd.Run() // Start() + Wati()
 - kill 할 때 ErrProcessDone은 정상 처리!!
 
 - -f 옵션은 sigterm 없이 바로 sigkill (강제의 의미)
+
+- SIGTERM 받아들이고 무시하는 기준
+  - 프로세스가 정함
+    - signal(SIGTERM, SIG_DFL);   // 기본 동작 (종료)
+    - signal(SIGTERM, SIG_IGN);   // 무시 - 커널이 배달 자체를 안 함
+    - signal(SIGTERM, handler);   // 핸들러 실행
+  - `sleep 60` => 아무 설정 안 하니까 기본 동작 -> 바로 종료
+  - `sh -c 'trap "" TERM; sleep 60'` -> 여기서 trap "" TERM 이 SIGTERM 무시 (signal(SIGTERM, SIG_IGN) 호출) (**쉘 자신**이 시그널 무시한다는 뜻)
+    - trap은 쉘에서 시그널을 받았을 때 어떻게 행동할지 등록하는 명령어 (trap "명령어" 시그널)
+    - "": 아무것도 하지 말라는 뜻
+  - 참고로 SIG_IGN는 fork/exec을 넘어 상속됨
+  
+- SIGKILL부터 완전 소멸까지
+  1. kill(pid, SIGKILL) 직후 - 프로세스는 아직 실행중일 수 있음 - kill(pid, 0)은 성공(0)
+  2. 커널이 시그널 처리 -> 종료 - 프로세스는 좀비 상태 - kill(pid, 0)이 여기서도 성공(0) 이라는 점이 문제
+  3. 부모가 wait4() 호출 - 프로세스 테이블에서 제거, pid 소멸 - 여기서 kill(pid, 0)이 실패(-1, ESRCH)
+  - SIGKILL이 처리되면 주소공간, 파일 디스크립터 등 실체는 즉시 해제되지만, 프로세스 테이블 항목는 남는다
+    - pid, 종료 사유, 리소스 사용량을 담은 채로
+  - 부모가 wait()를 호출해야 항목이 지워짐
+  - 좀비란 죽었는데 아직 테이블 항목에 남은 상태
+  - kill(pid, 0)의 의미는 그 pid가 존재하는가
+  - SIGKILL을 받은 프로세스의 부모가 SIGCHLD를 받고 wait해주기까지 밀리초 단위의 비동기 창이 존재
 
 ## 배운 점
 
