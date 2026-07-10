@@ -225,6 +225,8 @@ func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, erro
 		cmd.Stdin = os.Stdin
 	}
 
+	cmd.SysProcAttr = sysProcAttr()
+
 	return cmd, nil
 }
 
