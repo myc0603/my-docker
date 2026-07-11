@@ -581,3 +581,58 @@ func TestPidNamespace(t *testing.T) {
 		}
 	})
 }
+
+func TestMountNamespace(t *testing.T) {
+	t.Parallel()
+
+	// namespace 소속 확인의 표준 방법: /proc/<pid>/ns/ 밑의 심볼릭 링크가
+	// 가리키는 mnt:[번호](inode)가 같으면 같은 namespace다. 모든 ns 종류에 통한다.
+
+	// [red] 합의된 설계: 컨테이너는 새 mount namespace를 받는다 (CLONE_NEWNS)
+	t.Run("컨테이너의 mount ns는 호스트와 다르다", func(t *testing.T) {
+		t.Parallel()
+		needNamespace(t)
+		home := newHome(t)
+
+		hostMnt, err := os.Readlink("/proc/self/ns/mnt")
+		if err != nil {
+			t.Fatalf("호스트 mnt ns 확인 실패: %v", err)
+		}
+		res := mydocker(t, home, "run", "readlink", "/proc/self/ns/mnt")
+		containerMnt := strings.TrimSpace(res.stdout)
+		if res.code != 0 || containerMnt == "" {
+			t.Fatalf("컨테이너 readlink 실패 (exit %d): %s", res.code, res.stderr)
+		}
+		if containerMnt == hostMnt {
+			t.Errorf("컨테이너와 호스트가 같은 mount ns(%s)를 공유", hostMnt)
+		}
+	})
+
+	// [red] 합의된 설계: 새 mount ns 안에서 /proc을 다시 마운트하므로
+	// 컨테이너의 ps는 자기 세계만 본다 (호스트 세계라면 systemd가 반드시 보인다)
+	t.Run("컨테이너 안 ps에는 컨테이너의 프로세스만 보인다", func(t *testing.T) {
+		t.Parallel()
+		needNamespace(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "sh", "-c", "ps -e")
+		if res.code != 0 {
+			t.Fatalf("ps 실행 실패 (exit %d): %s", res.code, res.stderr)
+		}
+		if strings.Contains(res.stdout, "systemd") {
+			t.Errorf("컨테이너 안 ps에 호스트 프로세스(systemd)가 보임:\n%s", res.stdout)
+		}
+	})
+
+	// 안전망 (구현 전인 지금도 green이어야 한다): 컨테이너의 /proc 재마운트가
+	// mount propagation으로 호스트에 전파되면 호스트 /proc이 오염된다.
+	// 이 테스트가 red가 되면 구현이 함정을 밟은 것 — colima restart로 복구된다.
+	t.Run("컨테이너 실행이 호스트 /proc을 오염시키지 않는다", func(t *testing.T) {
+		t.Parallel()
+		needNamespace(t)
+		home := newHome(t)
+		mydocker(t, home, "run", "true")
+		if _, err := os.Stat(fmt.Sprintf("/proc/%d/status", os.Getpid())); err != nil {
+			t.Errorf("호스트 /proc에서 테스트 프로세스 자신이 안 보임 — /proc 오염 의심: %v", err)
+		}
+	})
+}
