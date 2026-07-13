@@ -8,11 +8,7 @@
 
 ## Current Phase
 
-Phase 0 - Docker Observation
-
-현재 구현은 시작하지 않는다.
-
-우선 Docker와 컨테이너가 실제로 무엇인지 관찰하고 분석한다.
+Phase 3 - Root Filesystem Isolation
 
 ---
 
@@ -20,7 +16,7 @@ Phase 0 - Docker Observation
 
 - [x] Phase 0 - Docker Observation
 - [x] Phase 1 - Process Manager
-- [ ] Phase 2 - PID Namespace
+- [x] Phase 2 - PID Namespace
 - [ ] Phase 3 - Root Filesystem Isolation
 - [ ] Phase 4 - Resource Isolation (cgroup)
 - [ ] Phase 5 - Network Namespace
