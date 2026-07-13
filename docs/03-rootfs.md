@@ -120,6 +120,70 @@ sudo umount ~/alpine-rootfs/proc
 mount | grep alpine # 아무것도 안 나오면 깨끗한 것
 ```
 
+### pivot_root 셸에서 직접 해보기
+
+> colima VM에서 진행
+
+#### 1. 새 mount + pid namespace에서 셸 열기
+
+```bash
+sudo unshare --mount --pid --fork /bin/bash
+
+echo $$ # -> 1 확인
+```
+
+#### 2. pivot_root 준비
+
+```bash
+mount --make-rprivate
+mount --bind <ROOTFS> <ROOTFS>
+cd <ROOTFS>
+mkdir -p oldroot
+```
+
+- 1. Phase 2에서의 propagation 차단 - pivot_root는 root가 shared면 EINVAL이라 어차피 해야됨
+- 2. pivot_root에서 new_root는 mount point 여야 하는 조건 충족을 위해서
+- 3. old root가 밀려날 자리
+
+#### 3. pivot_root - root 수술
+
+```bash
+pivot_root . oldroot
+cd /
+
+# 성공했으면
+ls /            # alpine 트리 + oldroot
+ls /oldroot     # 호스트의 루트가 보임
+```
+
+#### 4. old root를 지도(마운트 테이블)에서 삭제
+
+```bash
+mount -t proc proc /proc    # busybox umount가 /proc/mounts를 먼저 읽어서, proc을 먼저
+ps                          # chroot와 달리 bash랑 ps뿐
+umount -l /oldroot
+ls /oldroot                 # 텅 빔
+mount                       # 내용이 많이 없음
+```
+
+이제 호스트로 가능 경로가 아예 사라짐 -> 진짜 격리됨
+
+#### 5. 호스트 무결성 확인
+
+```bash
+# 다른 터미널에서
+mount | grep alpine     # 아무것도 없으면 정상
+```
+
+unshare 안에서 한 mount는 호스트와 다른 mount namespace에허 한거기 때문에 호스트 VM에서는 안 떠야 됨
+
+> 이전 chroot 잔재 확인됨
+>
+> unshare 안에서 한거였다면 mount --bind 한것도 나왔어야 했는데 .../proc 하나만 나옴
+
+#### 6. 퇴쟝
+
+원래 터미널에서 exit 하면 pid 1(bash)이 죽으면서 namespace 전체가 소멸하고, 그 안의 mount들도 커널이 알아서 회수.
 
 ## 구현
 
@@ -165,5 +229,20 @@ struct path {
     - `/etc/fstab` - "부팅할 때 이걸 마운트해라" 라는 레시피 파일. systemd가 부팅 때 읽고 mount를 수행
     - `/proc/mounts` - 반대로 커널이 라이브 mount table을 파일처럼 노출해주는 것 (물론 procfs니까 실체는 없음)
   - 진짜 도커에서는 컨테이너 시작때마다 runc가 systemd 처럼 mount를 수행해주기 때문
+
+### mount --bind, mount point
+
+주어진 경로를 탐색하다고 어떤 디렉토리에 도착했는데 **현재 mount namespace**에서 그 자리에 마운트가 걸려 있으면, 커널은 원래 디렉토리 내용 대신 마운트된 파일시스템의 "루트"로 건너뛴다.
+
+예를 들면 /proc은 빈 디렉토리인데 마운트가 걸리는 순간 빈 디렉토리는 가려지고 procfs가 보인다.
+
+어떤 디렉토리에 마운트가 걸려있는지에 대한 여부는 namespace에 따라 다름
+
+- mount point
+  - 마운트는 "어떤 파일시스템이 어느 위치에 접붙인다"는 것
+  - 여기서 "어느 위치"가 mount point (디렉토리 위치)
+
+- mount --bind SOURCE TARGET - 새 파일시스템 없이 mount table에 항목 추가하기
+  - TARGET에 SOURCE를 접붙인다. 새 파일시스템은 없음
 
 ## 남은 의문
