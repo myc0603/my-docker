@@ -25,6 +25,8 @@ func main() {
 		logsCommand(os.Args[2:])
 	case "rm":
 		rmCommand(os.Args[2:])
+	case "init":
+		initCommand(os.Args[2:])
 	default:
 		fmt.Fprintf(os.Stderr, "mydocker: 지원하지 않는 명령어: %q\n", os.Args[1])
 		fmt.Fprintln(os.Stderr, availCmdMsg)

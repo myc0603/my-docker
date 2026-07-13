@@ -49,18 +49,29 @@ func runCommand(args []string) {
 		os.Exit(1)
 	}
 
+	err = run(runCfg)
+	if err != nil {
+		printErrMsg(err, "")
+
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			os.Exit(exitErr.ExitCode())
+		}
+		os.Exit(1)
+	}
+}
+
+func run(runCfg *RunConfig) error {
 	containerCfg := newContainerConfig(runCfg)
 
 	cmd, err := buildCmd(runCfg, containerCfg)
 	if err != nil {
-		printErrMsg(err, "")
-		os.Exit(1)
+		return err
 	}
 
 	err = cmd.Start()
 	if err != nil {
-		printErrMsg(err, "")
-		os.Exit(1)
+		return err
 	}
 
 	containerCfg.Pid = cmd.Process.Pid
@@ -70,9 +81,8 @@ func runCommand(args []string) {
 	if err != nil {
 		// fail to save config file -> kill process
 		// 관리되지 않는 프로세스는 죽임
-		printErrMsg(err, "")
 		cmd.Process.Kill()
-		os.Exit(1)
+		return err
 	}
 
 	// detach - print container id
@@ -82,16 +92,11 @@ func runCommand(args []string) {
 		// not detach - wait(), check exit code
 		err = cmd.Wait()
 		if err != nil {
-			printErrMsg(err, "")
-
-			var exitErr *exec.ExitError
-			if errors.As(err, &exitErr) {
-				os.Exit(exitErr.ExitCode())
-			}
-
-			os.Exit(1)
+			return err
 		}
 	}
+
+	return nil
 }
 
 func parseArgs(argv []string) (*RunConfig, error) {
@@ -199,7 +204,7 @@ func newContainerConfig(runCfg *RunConfig) *ContainerConfig {
 }
 
 func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, error) {
-	cmd := exec.Command(runCfg.Command, runCfg.Args...)
+	cmd := cmd(runCfg)
 
 	// detached 여부에 따라 stdout, stdin, stderr 다르게 설정
 	if runCfg.Opts.Detached {

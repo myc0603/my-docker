@@ -588,7 +588,7 @@ func TestMountNamespace(t *testing.T) {
 	// namespace 소속 확인의 표준 방법: /proc/<pid>/ns/ 밑의 심볼릭 링크가
 	// 가리키는 mnt:[번호](inode)가 같으면 같은 namespace다. 모든 ns 종류에 통한다.
 
-	// [red] 합의된 설계: 컨테이너는 새 mount namespace를 받는다 (CLONE_NEWNS)
+	// 컨테이너는 새 mount namespace를 받는다 (CLONE_NEWNS)
 	t.Run("컨테이너의 mount ns는 호스트와 다르다", func(t *testing.T) {
 		t.Parallel()
 		needNamespace(t)
@@ -608,7 +608,7 @@ func TestMountNamespace(t *testing.T) {
 		}
 	})
 
-	// [red] 합의된 설계: 새 mount ns 안에서 /proc을 다시 마운트하므로
+	// 새 mount ns 안에서 /proc을 다시 마운트하므로
 	// 컨테이너의 ps는 자기 세계만 본다 (호스트 세계라면 systemd가 반드시 보인다)
 	t.Run("컨테이너 안 ps에는 컨테이너의 프로세스만 보인다", func(t *testing.T) {
 		t.Parallel()

@@ -1,9 +1,17 @@
 package main
 
-import "syscall"
+import (
+	"os/exec"
+	"syscall"
+)
 
 func sysProcAttr() *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{
-		Cloneflags: syscall.CLONE_NEWPID,
+		Cloneflags: syscall.CLONE_NEWPID | syscall.CLONE_NEWNS,
 	}
+}
+
+func cmd(rc *RunConfig) *exec.Cmd {
+	initArgs := append([]string{"init", rc.Command}, rc.Args...)
+	return exec.Command("/proc/self/exe", initArgs...)
 }
