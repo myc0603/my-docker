@@ -4,8 +4,166 @@
 
 ## 실험
 
+### rootfs 실물 준비 + chroot 체험
+
+#### 0. alpine rootfs 실물 뽑기
+
+```bash
+cd ~
+docker create alpine
+# 컨테이너 id 출력
+
+docker export <ID> -o alpine.tar
+docker rm <ID>      # 이제 필요 없는 컨테이너 삭제
+
+tar -tf alpine.tar | head -30
+```
+
+```
+.dockerenv
+bin/
+bin/arch
+bin/ash
+bin/base64
+bin/bbconfig
+bin/busybox
+bin/cat
+bin/chattr
+bin/chgrp
+bin/chmod
+bin/chown
+bin/cp
+bin/date
+bin/dd
+bin/df
+...
+```
+
+가 출력됨 -> 그냥 리눅스 디렉토리 트리.
+
+이미지의 정체가 그냥 "파일 묶음" 일 뿐
+
+#### 1. VM 네이티브 디스크에 풀기 (VM 진입)
+
+```bash
+colima ssh
+
+# VM 안에서:
+mkdir -p ~/alpine-rootfs
+sudo tar -xf /Users/chnn/alpine.tar -C ~/alpine-rootfs
+ls ~/alpine-rootfs
+```
+
+#### 2. chroot 진입 (터미널 A, VM 안)
+
+```bash
+sudo chroot ~/alpine-rootfs /bin/sh
+
+# 프롬프트가 바뀌면 안에서 하나씩:
+
+ls /
+# alpine-rootfs 자체가 root가 되어버린 것처럼 보임
+
+cat /etc/os-release
+# Alpine Linux가 뜸. 절대 경로 해석 기준이 바뀌었다는 직접 증거
+
+echo $$
+# 1이 아님. chroot는 root 포인터만 바꿈. PID namespace는 그대로
+
+ps
+# 비어있음. 새 rootfs에 /proc이 마운트 되어있지 않아서
+```
+
+위의 echo $$ 의 결과 (프로세스 ID) 를 가지고 다음을 확인해 볼 수 있음
+
+```bash
+sudo readlink /proc/5646/root
+# /home/chnn.guest/alpine-rootfs
+readlink /proc/self/root
+# /
+```
+
+#### 3. chroot의 민낯: mount 격리 없음
+
+```bash
+# chroot 안에서
+mount -t proc proc /proc
+ps
+```
+
+ps 결과에 호스트 프로세스가 전부 보임 => chroot는 파일 경로만 가렸고, 프로세스 격리는 전혀 없다.
+
+```bash
+# 이제 다른 터미널 열고 colima ssh로 VM 들어가서
+mount | grep alpine
+# proc on /home/chnn.guest/alpine-rootfs/proc type proc (rw,relatime)
+```
+
+방금 chroot 안에서 한 마운트 확인 가능 -> mount table을 그대로 공유
+
+```bash
+# 기존 터미널, chroot 안에서
+touch /hello-from-jail
+```
+
+다른 터미널 (colima VM)에서 ~/alpine-rootfs/hello-from-jail 파일 확인 가능
+
+호스트 입장에서 그냥 평범한 디렉토리
+
+#### 4. 정리
+
+```bash
+# chroot 빠져나오기
+exit
+
+sudo umount ~/alpine-rootfs/proc
+mount | grep alpine # 아무것도 안 나오면 깨끗한 것
+```
+
+
 ## 구현
 
 ## 배운 점
+
+### chroot 명령어
+
+참조: [chroot man 페이지](https://man7.org/linux/man-pages/man2/chroot.2.html)
+
+```c
+int chroot(const char *path);
+```
+
+```c
+// 커널 소스
+struct task_struct {          // 프로세스 하나당 하나
+    struct fs_struct *fs;     // 경로 해석 문맥
+    struct nsproxy *nsproxy;  // 소속 namespace들 (mount ns 포함)
+};
+
+struct fs_struct {
+    struct path root;         // 절대 경로("/...")의 시작점
+    struct path pwd;          // 상대 경로의 시작점
+};
+
+struct path {
+    struct vfsmount *mnt;     // 어느 마운트의
+    struct dentry *dentry;    // 어느 디렉토리인지
+};
+```
+
+`current->fs->root = 인자로 받은 path`
+
+프로세스에서 절대경로를 읽을 때 실제 시스템 전체의 루트부터 읽는게 아니라 프로세스벼로 정해진 root부터 읽는다 - 격리는 아님
+
+위의 fs_struct는 fork 할 때 자식에 복사돼서 exec 후에도 유지
+
+### 이미지 속 /proc
+
+- 이미지는 파일인데 /proc은 파일이 아님. procfs는 실체가 없는 가상 파일시스템 -> 이미지에는 빈 디렉토리로 들어있을 수 밖에 없음
+- 그렇다면 마운트 정보가 파일로 저장될 수 있나?
+  - mount 자체는 커널 메모리의 런타임 상태(mount namespace별 mount table)라서 재부팅하면 증발
+    - `/etc/fstab` - "부팅할 때 이걸 마운트해라" 라는 레시피 파일. systemd가 부팅 때 읽고 mount를 수행
+    - `/proc/mounts` - 반대로 커널이 라이브 mount table을 파일처럼 노출해주는 것 (물론 procfs니까 실체는 없음)
+  - 진짜 도커에서는 컨테이너 시작때마다 runc가 systemd 처럼 mount를 수행해주기 때문
 
 ## 남은 의문
