@@ -11,6 +11,6 @@ func sysProcAttr() *syscall.SysProcAttr {
 	return nil
 }
 
-func cmd(rc *RunConfig) *exec.Cmd {
+func newContainerCmd(rc *RunConfig) *exec.Cmd {
 	return exec.Command(rc.Command, rc.Args...)
 }

@@ -204,7 +204,7 @@ func newContainerConfig(runCfg *RunConfig) *ContainerConfig {
 }
 
 func buildCmd(runCfg *RunConfig, containerCfg *ContainerConfig) (*exec.Cmd, error) {
-	cmd := cmd(runCfg)
+	cmd := newContainerCmd(runCfg)
 
 	// detached 여부에 따라 stdout, stdin, stderr 다르게 설정
 	if runCfg.Opts.Detached {

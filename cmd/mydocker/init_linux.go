@@ -8,6 +8,11 @@ import (
 
 // CLONE_NEWPID | CLONE_NEWNS 로 생성된 프로세스에서 실행됨
 func initCommand(args []string) {
+	if len(args) == 0 {
+		printErrMsg("실행할 명령이 없습니다", "")
+		os.Exit(1)
+	}
+
 	// 1. 전파 차단
 	err := syscall.Mount("", "/", "", syscall.MS_REC|syscall.MS_PRIVATE, "")
 	if err != nil {
