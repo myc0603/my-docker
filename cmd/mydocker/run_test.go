@@ -38,6 +38,11 @@ func TestParseArgs(t *testing.T) {
 			want: &RunConfig{Opts: RunOpts{Detached: true, Name: "lab"}, Command: "echo", Args: []string{"hello"}},
 		},
 		{
+			name: "--rootfs 옵션으로 루트 지정 = mydocker run --rootfs /tmp/alpine sh",
+			argv: []string{"--rootfs", "/tmp/alpine", "sh"},
+			want: &RunConfig{Opts: RunOpts{Rootfs: "/tmp/alpine"}, Command: "sh", Args: []string{}},
+		},
+		{
 			name:    "인자 없음 = mydocker run",
 			argv:    []string{},
 			wantErr: true,
@@ -50,6 +55,11 @@ func TestParseArgs(t *testing.T) {
 		{
 			name:    "--name 옵션의 인자가 없음 = mydocker run --name",
 			argv:    []string{"--name"},
+			wantErr: true,
+		},
+		{
+			name:    "--rootfs 옵션의 인자가 없음 = mydocker run --rootfs",
+			argv:    []string{"--rootfs"},
 			wantErr: true,
 		},
 		{

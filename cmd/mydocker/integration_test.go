@@ -339,8 +339,17 @@ func TestStop(t *testing.T) {
 	t.Run("SIGTERM에 순응하는 프로세스는 빠르게 멈춘다", func(t *testing.T) {
 		t.Parallel()
 		home := newHome(t)
-		id := runDetached(t, home, "--name", "polite", "sh", "-c", `trap "exit 0" TERM; sleep 60 & wait`)
+		// ready 파일 = "trap 설치 완료" 신호. 이게 없으면 컨테이너가 아직
+		// trap을 설치하기 전(init 실행 중이거나 sh 파싱 중)에 SIGTERM이 도착할
+		// 수 있고, 핸들러 없는 PID 1은 TERM을 배달받지 못하므로 유예+SIGKILL까지
+		// 흘러가 테스트가 플레이크한다 (Phase 3 중 콜드 스타트에서 실증).
+		// 실제 docker stop도 시작 중인 컨테이너에는 같은 이유로 유예를 다 쓴다.
+		id := runDetached(t, home, "--name", "polite", "sh", "-c", `trap "exit 0" TERM; : > "$HOME/ready"; sleep 60 & wait`)
 		pid := pidOf(t, home, id)
+		waitFor(t, 2*time.Second, "trap 설치 신호(ready 파일)", func() bool {
+			_, err := os.Stat(filepath.Join(home, "ready"))
+			return err == nil
+		})
 
 		start := time.Now()
 		res := mydocker(t, home, "stop", "polite") // name으로 지정
@@ -665,7 +674,6 @@ func TestRootfs(t *testing.T) {
 	// 같은 디렉토리 위에서 put_old 생성·삭제를 동시에 하면 서로를 밟을 수
 	// 있으므로, 픽스처를 쓰는 subtest는 t.Parallel() 없이 순차 실행한다.
 
-	// [red]
 	t.Run("컨테이너는 --rootfs로 준 디렉토리를 루트로 본다", func(t *testing.T) {
 		rootfs := needRootfs(t)
 		home := newHome(t)
@@ -678,7 +686,7 @@ func TestRootfs(t *testing.T) {
 		}
 	})
 
-	// [red] pivot_root 후 put_old를 umount까지 해야 격리 완성이다. 흔적이 남으면
+	// pivot_root 후 put_old를 umount까지 해야 격리 완성이다. 흔적이 남으면
 	// 컨테이너가 그 경로로 호스트 전체에 접근할 수 있다 (손실험 관찰: ls /oldroot).
 	// put_old의 이름은 구현 세부사항이므로 이름에 의존하지 않고,
 	// "mount point는 /와 /proc 둘뿐"이라는 불변식으로 검증한다.
@@ -701,11 +709,13 @@ func TestRootfs(t *testing.T) {
 		}
 	})
 
-	// [red]
 	t.Run("새 루트에도 /proc이 마운트되어 ps가 자기 세계만 본다", func(t *testing.T) {
 		rootfs := needRootfs(t)
 		home := newHome(t)
-		res := mydocker(t, home, "run", "--rootfs", rootfs, "/bin/sh", "-c", "ps")
+		// "ps; exit 0"인 이유: sh는 -c의 마지막 단일 명령을 fork 없이 exec해버려서
+		// (`sh -c "ps"`면 ps 자신이 PID 1이 되고 sh는 사라진다),
+		// sh를 PID 1로 관찰하려면 뒤에 남은 일을 만들어 fork를 강제해야 한다.
+		res := mydocker(t, home, "run", "--rootfs", rootfs, "/bin/sh", "-c", "ps; exit 0")
 		if res.code != 0 {
 			t.Fatalf("ps 실행 실패 (exit %d): %s", res.code, res.stderr)
 		}
@@ -719,7 +729,7 @@ func TestRootfs(t *testing.T) {
 		}
 	})
 
-	// [red] init 안에서 터지면 사용자가 원인을 알기 어렵다 — 검증은 부모(run)에서 일찍.
+	// init 안에서 터지면 사용자가 원인을 알기 어렵다 — 검증은 부모(run)에서 일찍.
 	// (rootfs 픽스처 불필요: 존재하지 않는 경로면 충분)
 	t.Run("존재하지 않는 rootfs는 부모에서 즉시 거부한다", func(t *testing.T) {
 		t.Parallel()
