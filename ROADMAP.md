@@ -8,7 +8,7 @@
 
 ## Current Phase
 
-Phase 3 - Root Filesystem Isolation
+Phase 4 - Resource Isolation (cgroup)
 
 ---
 
@@ -17,7 +17,7 @@ Phase 3 - Root Filesystem Isolation
 - [x] Phase 0 - Docker Observation
 - [x] Phase 1 - Process Manager
 - [x] Phase 2 - PID Namespace
-- [ ] Phase 3 - Root Filesystem Isolation
+- [ ] Phase 3 - Root Filesystem Isolation - 03-roofs.md의 pivot_root 관련 내용 마무리 필요
 - [ ] Phase 4 - Resource Isolation (cgroup)
 - [ ] Phase 5 - Network Namespace
 - [ ] Phase 6 - OverlayFS
