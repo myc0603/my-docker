@@ -187,6 +187,13 @@ unshare 안에서 한 mount는 호스트와 다른 mount namespace에허 한거�
 
 ## 구현
 
+## 테스트
+
+- 컨테이너에서 /etc/os-release 확인 - Alpine이어야 함
+- /proc/mounts 확인 - mount point는 / 와 /proc 둘 뿐임을 확인
+- ps 확인 - 호스트 프로세스(systemd)가 안 보이는 지, PID 1 은 보이는지(/proc이 마운트 되어있어야 보임) 확인
+- 존재하지 않는 rootfs 경로 또는 주어지지 않는 rootfs 인자 확인
+
 ## 배운 점
 
 ### chroot 명령어

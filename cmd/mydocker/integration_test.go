@@ -16,6 +16,9 @@ package main
 // Phase 2부터 namespace 테스트는 Linux + root가 필요하다 (아니면 skip):
 //   colima ssh -- sudo go test -C /Users/chnn/IdeaProjects/my-docker ./...
 //
+// Phase 3부터 rootfs 테스트는 추가로 실물 rootfs 디렉토리가 필요하다 (아니면 skip):
+//   colima ssh -- sudo MYDOCKER_TEST_ROOTFS=/home/<user>/alpine-rootfs go test -C /Users/chnn/IdeaProjects/my-docker ./...
+//
 // 합의됐지만 구현 전인 설계는 실패하는 테스트로 먼저 넣는다 (red→green).
 // 그런 테스트에는 [red] 주석을 붙이고, 구현이 끝나면 주석을 뗀다.
 
@@ -633,6 +636,108 @@ func TestMountNamespace(t *testing.T) {
 		mydocker(t, home, "run", "true")
 		if _, err := os.Stat(fmt.Sprintf("/proc/%d/status", os.Getpid())); err != nil {
 			t.Errorf("호스트 /proc에서 테스트 프로세스 자신이 안 보임 — /proc 오염 의심: %v", err)
+		}
+	})
+}
+
+// ---------------------------------------------------------------- Phase 3: Root Filesystem Isolation
+
+// needRootfs: rootfs 테스트는 namespace 조건에 더해 실물 rootfs 디렉토리가 필요하다.
+// 준비: docker create alpine → docker export → VM 네이티브 디스크에 sudo tar -xf
+// (공유 마운트(/Users) 위는 소유권·디바이스 파일 문제로 부적합)
+func needRootfs(t *testing.T) string {
+	t.Helper()
+	needNamespace(t)
+	rootfs := os.Getenv("MYDOCKER_TEST_ROOTFS")
+	if rootfs == "" {
+		t.Skip("MYDOCKER_TEST_ROOTFS 미설정 — alpine rootfs 경로를 지정해야 실행")
+	}
+	return rootfs
+}
+
+func TestRootfs(t *testing.T) {
+	t.Parallel()
+
+	// ROADMAP Phase 3 deliverable: mydocker run --rootfs <dir> /bin/sh
+	// pivot_root로 컨테이너 mount tree의 루트 자체를 교체한다.
+	//
+	// 주의: rootfs 디렉토리는 테스트 간 공유되는 실물 픽스처다. 컨테이너들이
+	// 같은 디렉토리 위에서 put_old 생성·삭제를 동시에 하면 서로를 밟을 수
+	// 있으므로, 픽스처를 쓰는 subtest는 t.Parallel() 없이 순차 실행한다.
+
+	// [red]
+	t.Run("컨테이너는 --rootfs로 준 디렉토리를 루트로 본다", func(t *testing.T) {
+		rootfs := needRootfs(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "--rootfs", rootfs, "/bin/sh", "-c", "cat /etc/os-release")
+		if res.code != 0 {
+			t.Fatalf("run --rootfs 실패 (exit %d): %s", res.code, res.stderr)
+		}
+		if !strings.Contains(res.stdout, "Alpine") {
+			t.Errorf("os-release가 Alpine이 아님 — 루트가 교체되지 않은 듯:\n%s", res.stdout)
+		}
+	})
+
+	// [red] pivot_root 후 put_old를 umount까지 해야 격리 완성이다. 흔적이 남으면
+	// 컨테이너가 그 경로로 호스트 전체에 접근할 수 있다 (손실험 관찰: ls /oldroot).
+	// put_old의 이름은 구현 세부사항이므로 이름에 의존하지 않고,
+	// "mount point는 /와 /proc 둘뿐"이라는 불변식으로 검증한다.
+	t.Run("old root는 컨테이너의 mount table에서 사라진다", func(t *testing.T) {
+		rootfs := needRootfs(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "--rootfs", rootfs, "/bin/sh", "-c", "cat /proc/mounts")
+		if res.code != 0 {
+			t.Fatalf("cat /proc/mounts 실패 (exit %d): %s", res.code, res.stderr)
+		}
+		// /proc/mounts 형식: <소스> <mount point> <fs 종류> <옵션> ... (공백 구분)
+		for _, line := range strings.Split(strings.TrimSpace(res.stdout), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) < 2 {
+				continue
+			}
+			if mp := fields[1]; mp != "/" && mp != "/proc" {
+				t.Errorf("예상 밖의 mount point %q — old root 흔적 의심:\n%s", mp, res.stdout)
+			}
+		}
+	})
+
+	// [red]
+	t.Run("새 루트에도 /proc이 마운트되어 ps가 자기 세계만 본다", func(t *testing.T) {
+		rootfs := needRootfs(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "--rootfs", rootfs, "/bin/sh", "-c", "ps")
+		if res.code != 0 {
+			t.Fatalf("ps 실행 실패 (exit %d): %s", res.code, res.stderr)
+		}
+		// busybox ps는 /proc을 읽어 행을 만든다. 새 루트의 /proc이 비어있으면
+		// PID 1(sh 자신)조차 안 보인다.
+		if !strings.Contains(res.stdout, "PID") || !strings.Contains(res.stdout, "sh") {
+			t.Errorf("ps에 PID 1(sh)이 안 보임 — 새 루트에 /proc이 안 마운트된 듯:\n%s", res.stdout)
+		}
+		if strings.Contains(res.stdout, "systemd") {
+			t.Errorf("ps에 호스트 프로세스(systemd)가 보임:\n%s", res.stdout)
+		}
+	})
+
+	// [red] init 안에서 터지면 사용자가 원인을 알기 어렵다 — 검증은 부모(run)에서 일찍.
+	// (rootfs 픽스처 불필요: 존재하지 않는 경로면 충분)
+	t.Run("존재하지 않는 rootfs는 부모에서 즉시 거부한다", func(t *testing.T) {
+		t.Parallel()
+		needNamespace(t)
+		home := newHome(t)
+		res := mydocker(t, home, "run", "--rootfs", "/no/such/rootfs", "echo", "hi")
+		if res.code != 1 || !strings.Contains(res.stderr, "/no/such/rootfs") {
+			t.Errorf("exit=%d stderr=%q — exit 1 + 문제 경로가 담긴 에러 기대", res.code, res.stderr)
+		}
+	})
+
+	// --name과 같은 패턴의 인자 검증 (지금도 green: 미지원 옵션 거부에 걸린다)
+	t.Run("--rootfs 뒤에 인자가 없으면 거부한다", func(t *testing.T) {
+		t.Parallel()
+		home := newHome(t)
+		res := mydocker(t, home, "run", "--rootfs")
+		if res.code != 1 || !strings.Contains(res.stderr, "사용법") {
+			t.Errorf("exit=%d stderr=%q — exit 1 + 사용법 기대", res.code, res.stderr)
 		}
 	})
 }
