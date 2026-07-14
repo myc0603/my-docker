@@ -12,6 +12,6 @@ func sysProcAttr() *syscall.SysProcAttr {
 }
 
 func newContainerCmd(rc *RunConfig) *exec.Cmd {
-	initArgs := append([]string{"init", rc.Command}, rc.Args...)
+	initArgs := append([]string{"init", rc.Opts.Rootfs, rc.Command}, rc.Args...)
 	return exec.Command("/proc/self/exe", initArgs...)
 }

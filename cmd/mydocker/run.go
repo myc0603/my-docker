@@ -19,6 +19,7 @@ const runHelpMsg = "사용법: mydocker run [-d 또는 --detach] [--name <컨테
 type RunOpts struct {
 	Detached bool
 	Name     string
+	Rootfs   string
 }
 
 type RunConfig struct {
@@ -48,6 +49,13 @@ func runCommand(args []string) {
 		printErrMsg(err, "")
 		os.Exit(1)
 	}
+
+	rootfs, err := absRootfs(runCfg.Opts.Rootfs)
+	if err != nil {
+		printErrMsg(err, "")
+		os.Exit(1)
+	}
+	runCfg.Opts.Rootfs = rootfs
 
 	err = run(runCfg)
 	if err != nil {
@@ -119,6 +127,13 @@ func parseArgs(argv []string) (*RunConfig, error) {
 
 			opts.Name = argv[i+1]
 			i++
+		case "--rootfs":
+			if len(argv) <= (i + 1) {
+				return nil, errors.New("--rootfs 옵션의 인자가 없습니다")
+			}
+
+			opts.Rootfs = argv[i+1]
+			i++
 		default:
 			return nil, fmt.Errorf("지원하지 않는 옵션: %q", argv[i])
 		}
@@ -183,6 +198,28 @@ func checkNameDup(name string) error {
 	}
 
 	return nil
+}
+
+func absRootfs(rootfs string) (string, error) {
+	if rootfs == "" {
+		return "", nil
+	}
+
+	rootfsAbsPath, err := filepath.Abs(rootfs)
+	if err != nil {
+		return "", err
+	}
+
+	stat, err := os.Stat(rootfsAbsPath)
+	if err != nil {
+		return "", err
+	}
+
+	if !stat.IsDir() {
+		return "", fmt.Errorf("%s는 디렉토리가 아닙니다", rootfsAbsPath)
+	}
+
+	return rootfsAbsPath, nil
 }
 
 func newContainerConfig(runCfg *RunConfig) *ContainerConfig {
